@@ -9,6 +9,8 @@ of this module is about -- the happy path is three assertions.
 from __future__ import annotations
 
 import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -270,3 +272,34 @@ def test_a_write_failure_does_not_lose_the_game(tmp_path):
 
     add(history, "a")
     assert [g.id for g in history.recent()] == ["a"]
+
+
+@pytest.mark.parametrize("line", [b"null", b"[1, 2]", b"7", b"\xff\xfe\x00"])
+def test_a_line_that_is_not_a_record_does_not_stop_the_server(tmp_path, line):
+    path = tmp_path / "history.jsonl"
+    add(GameHistory(path), "good")
+    with path.open("ab") as handle:
+        handle.write(line + b"\n")
+    assert [game.id for game in GameHistory(path).recent()] == ["good"]
+
+
+def test_requests_on_several_threads_can_share_the_history():
+    history = GameHistory(None)
+
+    def play(player: int) -> None:
+        for i in range(400):
+            add(history, f"{player}-{i}")
+            add(history, f"shared-{i}")
+            history.summary()
+
+    # Switch threads as often as possible, so the race shows up every time.
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-6)
+    try:
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(play, range(4)))
+    finally:
+        sys.setswitchinterval(interval)
+
+    ids = [game.id for game in history.recent()]
+    assert len(ids) == len(set(ids))
