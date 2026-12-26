@@ -13,6 +13,8 @@ input. All of those pass a shape test.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -441,3 +443,18 @@ def test_the_loss_report_prints_something_a_person_can_read():
     text = str(LossReport(policy=1.25, value=0.5, total=1.75, steps=10))
     assert "policy 1.2500" in text
     assert "10 steps" in text
+
+
+def test_an_interrupted_save_keeps_the_previous_checkpoint(tmp_path, monkeypatch):
+    path = tmp_path / "champion.pt"
+    PolicyValueNet(NetConfig(channels=8, blocks=1)).save(path)
+    before = path.read_bytes()
+
+    def die(_blob, target):
+        Path(target).write_bytes(b"half")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(torch, "save", die)
+    with pytest.raises(KeyboardInterrupt):
+        PolicyValueNet(NetConfig(channels=8, blocks=1)).save(path)
+    assert path.read_bytes() == before

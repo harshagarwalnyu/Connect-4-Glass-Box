@@ -9,6 +9,7 @@ dependencies = [
     "uvicorn[standard]>=0.52",
     "numpy>=2.5",
     "scikit-learn>=1.9",
+    "unlzw3>=0.2.3",
 ]
 
 [project.optional-dependencies]

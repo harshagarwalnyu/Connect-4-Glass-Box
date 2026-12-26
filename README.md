@@ -1,6 +1,6 @@
 # Connect 4 — a glass-box bot
 
-[![tests](https://github.com/harshagarwalnyu/Bac-kaggle-project/actions/workflows/tests.yml/badge.svg)](https://github.com/harshagarwalnyu/Bac-kaggle-project/actions/workflows/tests.yml)
+[![tests](https://github.com/harshagarwalnyu/Connect-4-Glass-Box/actions/workflows/tests.yml/badge.svg)](https://github.com/harshagarwalnyu/Connect-4-Glass-Box/actions/workflows/tests.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A Connect 4 bot you can play in the browser, built on the
@@ -76,16 +76,17 @@ means solver-labelled positions sampled across *many* depths.
 
 `scripts/validate.py` runs both engines at **fixed depth**, so any difference is
 attributable to the evaluator rather than to one engine getting more nodes for its
-money. (The network costs 1.54× the wall clock per search at equal depth; caching
+money. (The network costs 1.48× the wall clock per search at equal depth; caching
 evaluations on the position key absorbs most of the cost.)
 
-**A. Verdict agreement at ply 8**, 300 held-out positions, graded against the solver:
+**A. Verdict agreement at ply 8**, 300 positions the network never trained on, graded
+against the solver:
 
 | predictor | 3-class | decisive (draws excluded) |
 |---|---|---|
-| network alone, **no search** | **0.840** | **0.923** |
-| search + hand-written heuristic | 0.670 | 0.734 |
-| search + network | 0.710 | 0.782 |
+| network alone, **no search** | **0.857** | **0.931** |
+| search + hand-written heuristic | 0.680 | 0.732 |
+| search + network | 0.740 | 0.801 |
 
 **B. Head to head**, 14 games, alternating colours, forced distinct openings:
 
@@ -98,7 +99,7 @@ evaluations on the position key absorbs most of the cost.)
 Read together, those three tables say something specific and slightly awkward:
 
 - The network is **excellent on the distribution it was trained on** and beats the
-  hand-written heuristic badly there (0.923 vs 0.734 decisive).
+  hand-written heuristic badly there (0.931 vs 0.732 decisive).
 - It is **unreliable off that distribution**. A depth-7 search from a ply-8 board
   asks the network about ply-15 leaves — boards it has never seen — and it answers
   with enormous confidence anyway. That is why it loses the head-to-head.
@@ -114,7 +115,7 @@ where you can see it. That decision is a result, not a default —
 The layout borrows its idiom from lichess's analysis board, because that page
 solves exactly this problem: show a lot of engine output without burying the game.
 
-- **A vertical eval bar** beside the board, from the mover's point of view. It
+- **A vertical eval bar** beside the board, from your point of view. It
   shows `#n` for a proven mate, `=` for a proven draw, and a number otherwise.
 - **The engine lines list**, sorted best-first, one row per legal column. Click a
   row to play it. Only the top line shows a principal variation; the rest show
@@ -160,14 +161,14 @@ same opponent** — six Elo apart, a coin flip — and the largest jump on the w
 ladder is 4 to 5, nearly double the celebrated 5-to-6 step.
 
 That falls out of how the levels are defined. Difficulties 0–4 play the
-`(5 - skill)`-th best move from one search; 5 plays the best. So the dial is
+move ranked `5 - skill` places below the best; 5 plays the best. So the dial is
 really an index into a ranking, and the gap between the 3rd- and 4th-best of
 seven columns is much smaller than the gap between the 1st and 2nd. The low end
 compresses because the moves themselves are close together, not because the
 search is weaker. Anyone rebalancing the dial should start there, not at the
 solver.
 
-The Elo fit credits every pair with one virtual draw. Without it an undefeated
+The Elo fit credits every pair with two virtual draws. Without it an undefeated
 level has no finite rating, and level 6 is undefeated against everything below
 it. That is a deliberate thumb on the scale: an honest 562 with a stated prior
 beats an infinity.
@@ -211,8 +212,8 @@ them deep enough. Neither knob is the answer. The interaction is.
 
 Read with the sample in mind: ±2.1 points of standard error on each score at
 18 games per config, so the clock-versus-table difference is about 1.5 standard
-errors — suggestive, not settled. The L5-to-L6 gap itself is about 2.6, which
-is the part worth trusting.
+errors — suggestive, not settled. The L5-to-L6 gap itself is about 1.8, so it
+is likely but not settled either.
 
 One footnote on the timings, because it cost a night to learn: the script
 records CPU time beside the wall clock and flags any game where the two
@@ -348,14 +349,14 @@ src/connect4/
   az/           AlphaZero: PUCT search, policy-value net, self-play, arena
                 (the only torch code in the project, and an optional extra)
 web/            vanilla HTML/CSS/JS; the DOM is a pure function of one state object
-web/tests/      32 front-end tests; no dependencies, no build step
+web/tests/      43 front-end tests; no dependencies, no build step
 scripts/train.py     trains the evaluator, against two baselines
 scripts/validate.py  the experiments above
 scripts/az_pretrain.py  warm-starts the value head on solver-exact labels
 scripts/train_az.py     the self-play loop: play, learn, gate, promote
 scripts/az_arena.py     grades a checkpoint against fixed opponents
-tests/          484 tests (436 without the optional `az` extra)
-.github/        the workflow that runs both suites on every push
+tests/          544 tests (490 without the optional `az` extra)
+.github/        the workflow that runs both suites on pull requests and `main`
 ```
 
 ### Configuration
@@ -420,9 +421,9 @@ neither torch nor any of these files.
 
 ```bash
 uv sync --extra az
-uv run python -m scripts.az_pretrain                     # warm-start the value head
-uv run python -m scripts.train_az --iterations 20        # self-play
-uv run python -m scripts.az_arena checkpoints/az/champion.pt
+uv run python -m scripts.az_pretrain --out checkpoints/mine/champion.pt     # warm-start the value head
+uv run python -m scripts.train_az --out checkpoints/mine --resume           # self-play from there
+uv run python -m scripts.az_arena checkpoints/mine/champion.pt
 ```
 
 **Sized for the machine, not for the paper.** AlphaGo Zero used 20 residual
@@ -495,8 +496,7 @@ that, the real one, the network **loses**:
 
 That is the result to quote. Twenty iterations of self-play on 4 CPU threads
 produced a 59,834-parameter network that outplays the heuristic evaluator at
-every difficulty below 5, draws level with it at difficulty 5 on an equal
-clock, and is still comfortably beaten by the same evaluator given twelve
+every difficulty below 5, draws level with it at difficulty 5, and is still comfortably beaten by the same evaluator given twelve
 times the thinking time and a table it can keep. Search budget is doing more
 work here than representation, which is the honest reading of a small net
 trained for 24 minutes.
@@ -513,7 +513,7 @@ best-weight restore. Test set, against controls:
 | logistic regression, same features | 0.7619 | 0.007 |
 | **from-scratch MLP** | **0.8507** | **0.282** |
 
-Draw recall is the number that matters. Draws are 9.6% of the data, and the linear
+Draw recall is the number that matters. Draws are 9.5% of the data, and the linear
 control essentially never predicts one — it buys its 76% by ignoring the class
 entirely. Accuracy alone would have hidden that completely.
 
@@ -522,8 +522,8 @@ entirely. Accuracy alone would have hidden that completely.
 ```bash
 uv sync --extra dev --extra az             # drop --extra az to skip torch
 uv run ruff check .                        # lint
-uv run python -m pytest                    # 500 tests (452 without --extra az)
-node --test web/tests/app.test.js          # 32 front-end tests, no npm install
+uv run python -m pytest                    # 544 tests (490 without --extra az)
+node --test web/tests/app.test.js          # 43 front-end tests, no npm install
 uv run python -m scripts.train             # downloads the data, trains, prints baselines
 uv run python -m scripts.validate          # the three experiments above
 uv run python -m connect4.api              # play
@@ -531,10 +531,10 @@ uv run python -m connect4.api              # play
 
 The dataset is fetched from the UCI archive on first run; nothing needs a Kaggle account.
 
-Those first three lines are exactly what CI runs on every push and pull request
+CI runs those first four lines on every pull request and every push to `main`, plus mypy
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) — the python suite on
 3.14, the front-end suite on node 20 and 24. There is no step in CI that you cannot
-run yourself, and no step here that CI skips.
+run yourself.
 
 The interpreter is pinned in [`.python-version`](.python-version), so `uv` picks 3.14
 without being told and downloads it if the machine does not have it.

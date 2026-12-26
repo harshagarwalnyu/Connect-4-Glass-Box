@@ -42,6 +42,7 @@ from connect4.api import (
     _history_path,
     _pick,
     app,
+    get_game,
 )
 from connect4.bitboard import HEIGHT, WIDTH, Position
 from connect4.engine import Analysis, Engine, MoveEvaluation, SearchStats
@@ -1207,3 +1208,16 @@ def test_a_pick_with_nothing_scored_still_names_a_column():
     starved = Analysis(best_move=4, evaluations=[], stats=SearchStats())
     for skill in range(6):
         assert _pick(starved, skill) == 4
+
+
+def test_reading_a_game_waits_for_a_move_or_undo_in_progress(client):
+    """`_respond` archives finished games, so it must not run beside an undo."""
+    created = client.post("/api/games", json={}).json()["game"]["id"]
+    answers = []
+    reader = threading.Thread(target=lambda: answers.append(get_game(created)))
+    with app.state.store.get(created).lock:
+        reader.start()
+        reader.join(timeout=0.3)
+        assert answers == []
+    reader.join(timeout=10)
+    assert answers[0]["game"]["id"] == created

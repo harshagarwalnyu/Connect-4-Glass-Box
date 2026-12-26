@@ -184,3 +184,25 @@ def test_the_solver_multiple_matches_what_the_app_ships():
     from connect4.api import SOLVER_TIME_LIMIT_S, TIME_LIMIT_S
 
     assert az_arena.SOLVER_MULTIPLE == pytest.approx(SOLVER_TIME_LIMIT_S / TIME_LIMIT_S)
+
+
+@pytest.mark.parametrize("games", ["5", "0", "100"])
+def test_a_match_length_that_cannot_be_played_is_refused_at_once(games):
+    with pytest.raises(SystemExit):
+        train_az.parse_args(["--arena-games", games])
+    with pytest.raises(SystemExit):
+        az_arena.parse_args(["some.pt", "--games", games])
+
+
+def test_a_new_run_does_not_replace_an_existing_champion(tmp_path):
+    champion = tmp_path / train_az.CHAMPION
+    champion.write_bytes(b"weeks of training")
+    assert train_az.main(["--out", str(tmp_path), "--iterations", "0"]) == 2
+    assert champion.read_bytes() == b"weeks of training"
+
+
+def test_pretraining_does_not_replace_an_existing_champion(tmp_path):
+    champion = tmp_path / "champion.pt"
+    champion.write_bytes(b"weeks of training")
+    assert az_pretrain.main(["--out", str(champion)]) == 2
+    assert champion.read_bytes() == b"weeks of training"

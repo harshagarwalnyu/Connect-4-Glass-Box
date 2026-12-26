@@ -480,3 +480,166 @@ test("a failure with no readable body still names the status", async () => {
   assert.equal(loaded.state.message, "HTTP 503");
   assert.equal(loaded.el.status.className, "status", "a plain failure is not a thinking state");
 });
+
+/* ---------------------------------------------------------- keyboard input */
+
+/** Hold every reply from `path` until the returned function is called. */
+function holdReplies(server, path) {
+  const real = server.fetch.bind(server);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  server.fetch = async (url, options) => {
+    const reply = await real(url, options);
+    if (url.endsWith(path)) await gate;
+    return reply;
+  };
+  return release;
+}
+
+test("a new game cannot start while the bot is thinking", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  const release = holdReplies(server, "/bot-move");
+  const started = () => server.requests.filter((r) => r.url === "/api/games").length;
+  const before = started();
+
+  const move = loaded.app.playColumn(3);
+  await loaded.settle();
+  // The button is disabled here, but the `n` key calls the same function. The
+  // bot's late reply would then replace the new game with the old one.
+  const fresh = loaded.app.newGame();
+  await loaded.settle();
+  release();
+  await Promise.all([move, fresh]);
+
+  assert.equal(started(), before, "a second game started under a running request");
+  assert.equal(loaded.state.game.moves.length, 2);
+});
+
+test("clearing the history survives a server that refuses", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  server.fail = { path: "/api/history", status: 503, detail: "Try again." };
+  await loaded.app.clearHistory();
+  assert.equal(loaded.el.status.textContent, "Try again.");
+});
+
+test("browser shortcuts are not mistaken for game keys", async () => {
+  const loaded = await loadApp();
+  await play(loaded, 3);
+  const undos = () => loaded.server.requests.filter((r) => r.url.endsWith("/undo")).length;
+
+  await loaded.document.dispatch("keydown", { key: "u", ctrlKey: true });
+  await loaded.settle();
+  assert.equal(undos(), 0, "Ctrl+U took back a move");
+
+  await loaded.document.dispatch("keydown", { key: "u" });
+  await loaded.settle();
+  assert.equal(undos(), 1, "the plain key stopped working");
+});
+
+test("a failed bot move can be asked for again from the board", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  server.fail = { path: `/api/games/${loaded.state.game.id}/bot-move`, status: 503, detail: "Busy." };
+  await play(loaded, 3);
+  assert.equal(loaded.state.game.moves.length, 1);
+  assert.equal(loaded.el.status.textContent, "Busy. Click the board to ask the bot again.");
+
+  await play(loaded, 0);
+  assert.equal(loaded.state.game.moves.length, 2, "the click did not wake the bot");
+});
+
+test("a first game that cannot start says why", async () => {
+  const server = new FakeServer();
+  server.fail = { path: "/api/games", status: 503, detail: "Try again." };
+  const loaded = await loadApp({ server });
+  assert.equal(loaded.el.status.textContent, "Try again.");
+});
+
+test("a failed refresh keeps the record already on screen", async () => {
+  const server = new FakeServer();
+  server.history = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  const loaded = await loadApp({ server });
+  server.fail = { path: "/api/history", status: 503 };
+  await loaded.app.loadHistory();
+  assert.match(loaded.el.record.textContent, /1 games/);
+});
+
+test("a bot move whose answer got lost is not asked for twice", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  const real = server.fetch.bind(server);
+  server.fetch = async (url, options) => {
+    const reply = await real(url, options);
+    if (url.endsWith("/bot-move")) throw new TypeError("Failed to fetch");
+    return reply;
+  };
+  await play(loaded, 3);
+  server.fetch = real;
+
+  await play(loaded, 0);
+  assert.equal(server.requests.filter((r) => r.url.endsWith("/bot-move")).length, 1);
+  assert.equal(loaded.state.game.moves.length, 2);
+  assert.match(loaded.el.status.textContent, /^Your move/);
+});
+
+test("a cleared record stays cleared when the refresh fails", async () => {
+  const server = new FakeServer();
+  server.history = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  const loaded = await loadApp({ server });
+  const real = server.fetch.bind(server);
+  server.fetch = async (url, options) => {
+    if (options?.method !== "DELETE") throw new TypeError("Failed to fetch");
+    return real(url, options);
+  };
+  await loaded.app.clearHistory();
+  assert.match(loaded.el.record.textContent, /No games finished yet/);
+});
+
+test("a slow, older history answer does not bring back a cleared record", async () => {
+  const server = new FakeServer();
+  const full = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  server.history = full;
+  const loaded = await loadApp({ server });
+  const real = server.fetch.bind(server);
+  let answerSlowLoad;
+  server.fetch = () => new Promise((resolve) => (answerSlowLoad = resolve));
+  const slow = loaded.app.loadHistory();
+  server.fetch = async (url, options) => {
+    if (options?.method !== "DELETE") throw new TypeError("Failed to fetch");
+    return real(url, options);
+  };
+  await loaded.app.clearHistory();
+  answerSlowLoad({ ok: true, status: 200, json: async () => full });
+  await slow;
+  assert.match(loaded.el.record.textContent, /No games finished yet/);
+});
+
+test("a history answer still counts when a newer request failed", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  let answerSlowLoad;
+  server.fetch = () => new Promise((resolve) => (answerSlowLoad = resolve));
+  const slow = loaded.app.loadHistory();
+  server.fetch = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  await loaded.app.loadHistory();
+  const history = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  answerSlowLoad({ ok: true, status: 200, json: async () => history });
+  await slow;
+  assert.match(loaded.el.record.textContent, /1 games/);
+});
+
+test("clearing the record shows at once, before the refresh answers", async () => {
+  const server = new FakeServer();
+  server.history = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  const loaded = await loadApp({ server });
+  const real = server.fetch.bind(server);
+  server.fetch = (url, options) =>
+    options?.method === "DELETE" ? real(url, options) : new Promise(() => {});
+  loaded.app.clearHistory();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(loaded.el.record.textContent, /No games finished yet/);
+});

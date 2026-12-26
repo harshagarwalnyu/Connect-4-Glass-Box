@@ -323,7 +323,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # the network engine loses 4-8 head to head (scripts/validate.py), because
     # it was trained exclusively on 8-stone positions and a depth-7 search asks
     # it about 15-stone ones. It is excellent on the distribution it was shown
-    # -- 0.923 decisive accuracy at ply 8, against 0.734 for the heuristic --
+    # -- 0.931 decisive accuracy at ply 8, against 0.732 for the heuristic --
     # and unreliable off it.
     #
     # So the network keeps the job it is actually good at: it publishes an
@@ -792,7 +792,12 @@ def new_game(request: NewGameRequest) -> JsonDict:
 
 @app.get("/api/games/{game_id}")
 def get_game(game_id: str) -> JsonDict:
-    return _respond(app.state.store.get(game_id))
+    game = app.state.store.get(game_id)
+    # Reading needs the lock too: `_respond` looks at the moves several times
+    # and archives a finished game, so an undo in between would archive a
+    # winner for a game that is still being played.
+    with game.lock:
+        return _respond(game)
 
 
 @app.post("/api/games/{game_id}/moves")

@@ -56,13 +56,13 @@ to the model directly is worth far more than another hidden layer.
 from __future__ import annotations
 
 import gzip
-import shutil
 import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import unlzw3
 
 from .bitboard import HEIGHT, WIDTH, Position, popcount
 
@@ -70,6 +70,7 @@ from .bitboard import HEIGHT, WIDTH, Position, popcount
 LABELS = ("loss", "draw", "win")
 LABEL_TO_INDEX = {name: i for i, name in enumerate(LABELS)}
 
+LZW_MAGIC = b"\x1f\x9d"
 UCI_URL = "https://archive.ics.uci.edu/static/public/26/connect+4.zip"
 
 RAW_FEATURES = 2 * WIDTH * HEIGHT  # 84
@@ -88,10 +89,7 @@ def ensure_raw_data(data_dir: Path) -> Path:
     """Return a path to ``connect-4.data``, downloading and unpacking if needed.
 
     The UCI distribution ships a zip containing a ``.Z`` file (Unix ``compress``,
-    LZW). Python's stdlib cannot read ``.Z``, but the format is close enough to
-    gzip that ``gzip`` handles it on most systems; where it does not, we fall
-    back to the ``unlzw3`` package if present and otherwise raise with a clear
-    instruction rather than a confusing decode error.
+    LZW), which Python's standard library cannot read.
     """
     data_dir.mkdir(parents=True, exist_ok=True)
     plain = data_dir / "connect-4.data"
@@ -109,20 +107,8 @@ def ensure_raw_data(data_dir: Path) -> Path:
     if not compressed.exists():
         raise FileNotFoundError(f"expected {compressed} inside {archive}")
 
-    try:
-        with gzip.open(compressed, "rb") as src, plain.open("wb") as dst:
-            shutil.copyfileobj(src, dst)
-    except OSError as exc:  # pragma: no cover - platform dependent
-        try:
-            import unlzw3
-
-            plain.write_bytes(unlzw3.unlzw(compressed.read_bytes()))
-        except ImportError:
-            raise RuntimeError(
-                f"Could not decompress {compressed} ({exc}). "
-                "Install `unlzw3` (pip install unlzw3) or decompress it manually "
-                "with `gzip -d connect-4.data.Z`."
-            ) from exc
+    raw = compressed.read_bytes()
+    plain.write_bytes(unlzw3.unlzw(raw) if raw.startswith(LZW_MAGIC) else gzip.decompress(raw))
 
     return plain
 

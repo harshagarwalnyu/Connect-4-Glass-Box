@@ -36,7 +36,7 @@ from pathlib import Path
 import numpy as np
 
 from connect4.bitboard import Position
-from connect4.dataset import LABEL_TO_INDEX, LABELS, ensure_raw_data, load_samples
+from connect4.dataset import LABEL_TO_INDEX, LABELS, ensure_raw_data, load_samples, stratified_split
 from connect4.engine import Engine, heuristic_evaluator
 from connect4.model import MLP, NeuralEvaluator
 
@@ -96,6 +96,15 @@ def score_positions(name: str, predict, positions, labels) -> dict:
     return result
 
 
+def held_out_indices(labels: np.ndarray) -> np.ndarray:
+    """Rows of the test split ``scripts.train`` never shows the network.
+
+    The split depends only on the labels and the seed, so splitting the row
+    numbers gives the same rows that ``build_dataset`` put in its test set.
+    """
+    return stratified_split(np.arange(len(labels)), labels)["test"][0]
+
+
 def verdict_agreement(evaluator, n_positions: int, depth: int, time_limit: float,
                       seed: int) -> list[dict]:
     print(f"\nA. Verdict agreement at ply 8 ({n_positions} held-out positions, "
@@ -103,9 +112,7 @@ def verdict_agreement(evaluator, n_positions: int, depth: int, time_limit: float
 
     samples = load_samples(ensure_raw_data(DATA_DIR), validate=False)
     rng = np.random.default_rng(seed)
-    # Sample from the tail of the file; the encoded cache already shuffled the
-    # training split, but load_samples returns file order, so shuffle here.
-    indices = rng.permutation(len(samples))[:n_positions]
+    indices = rng.permutation(held_out_indices(np.array([s.label for s in samples])))[:n_positions]
     chosen = [samples[i] for i in indices]
     positions = [s.position for s in chosen]
     labels = np.array([s.label for s in chosen])

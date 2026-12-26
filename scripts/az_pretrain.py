@@ -1,6 +1,6 @@
 """Warm-start the value head on solver-exact labels before self-play begins.
 
-    uv run python -m scripts.az_pretrain --epochs 12
+    uv run python -m scripts.az_pretrain --out checkpoints/mine/champion.pt
 
 Self-play from random weights spends its first hours discovering that four in
 a row is good. That is a fact the project already has on disk: the UCI
@@ -138,6 +138,12 @@ def split_problem(train: int, val: int, batch_size: int) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.out.exists():
+        print(
+            f"{args.out} already exists and pretraining would replace it. Pass another --out.",
+            file=sys.stderr,
+        )
+        return 2
     configure_threads(args.threads)
     rng = np.random.default_rng(args.seed)
 
@@ -259,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         f"best epoch {best_epoch} at val MSE {best_loss:.4f} "
         f"(baseline {baseline:.4f}), saved to {args.out}."
     )
-    print("Run scripts/train_az.py --resume to continue from it.")
+    print(f"To continue from it: python -m scripts.train_az --out {args.out.parent} --resume")
     return 0
 
 

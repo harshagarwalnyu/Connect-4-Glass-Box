@@ -79,6 +79,9 @@ const post = (path, body) =>
 /* ------------------------------------------------------------------- flow */
 
 async function newGame() {
+  // The `n` key gets here even while the button is disabled. A bot reply still
+  // on its way would put the old game back over the new one.
+  if (state.busy) return;
   const botFirst = el.botFirst.checked;
   const started = await withBusy(async () => {
     const data = await post("/api/games", {
@@ -95,7 +98,8 @@ async function newGame() {
 async function playColumn(column) {
   if (!state.game || state.busy) return;
   if (state.game.status !== "playing") return;
-  if (state.game.turn !== humanPlayer()) return;
+  // The bot is only still to move here when its last request failed.
+  if (state.game.turn !== humanPlayer()) return resume();
   if (!state.game.legal_moves.includes(column)) return;
 
   const played = await withBusy(async () => {
@@ -111,6 +115,19 @@ async function playColumn(column) {
   else await loadHistory();
 }
 
+/**
+ * Pick the game up again after a failed bot move. The server may have played
+ * the move and only its answer got lost, so ask where the game stands first.
+ */
+async function resume() {
+  const known = await withBusy(async () => {
+    absorb(await api(`/api/games/${state.game.id}`));
+  });
+  if (!known) return;
+  if (state.game.status !== "playing") await loadHistory();
+  else if (state.game.turn !== humanPlayer()) await botMove();
+}
+
 /** The assist toggle's button: play whatever the search says is best for me. */
 function playRecommended() {
   const column = recommendedColumn();
@@ -123,12 +140,16 @@ async function botMove() {
   state.message = solverMode() ? "Solving…" : "Thinking…";
   render();
 
-  await withBusy(async () => {
+  const moved = await withBusy(async () => {
     const data = await post(`/api/games/${state.game.id}/bot-move`, {
       skill: Number(el.skill.value),
     });
     absorb(data);
   });
+  if (!moved) {
+    state.message += " Click the board to ask the bot again.";
+    renderStatus();
+  }
   if (state.game.status !== "playing") await loadHistory();
 }
 
@@ -139,18 +160,36 @@ async function undo() {
   });
 }
 
+let historyLoads = 0;
+let historyShown = 0;
+
 async function loadHistory() {
+  const load = ++historyLoads;
   try {
-    state.history = await api("/api/history?limit=25");
+    const history = await api("/api/history?limit=25");
+    // An older answer can arrive last and bring back a record just cleared.
+    if (load > historyShown) {
+      historyShown = load;
+      state.history = history;
+    }
   } catch {
-    // History is a nicety. Failing to load it must not break the game.
-    state.history = { summary: null, games: [] };
+    // History is a nicety. Failing to load it must not break the game, and
+    // what is already on screen is truer than claiming there are no games.
   }
   renderHistory();
 }
 
 async function clearHistory() {
-  await api("/api/history", { method: "DELETE" });
+  try {
+    await api("/api/history", { method: "DELETE" });
+  } catch (error) {
+    state.message = String(error.message ?? error);
+    render();
+    return;
+  }
+  historyShown = historyLoads;
+  state.history = { summary: null, games: [] };
+  renderHistory();
   await loadHistory();
 }
 
@@ -229,7 +268,11 @@ function recommendedColumn() {
 /* ----------------------------------------------------------------- drawing */
 
 function render() {
-  if (!state.game) return;
+  if (!state.game) {
+    // The first game never started. Say why instead of "Loading…" for ever.
+    if (state.message) el.status.textContent = state.message;
+    return;
+  }
   renderStatus();
   renderEvalBar();
   renderBoard();
@@ -685,6 +728,8 @@ el.tabs.addEventListener("click", (event) => {
 // without one.
 document.addEventListener("keydown", (event) => {
   if (event.target.matches("input, button")) return;
+  // Ctrl+U is "view source", not "undo".
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key >= "1" && event.key <= "7") playColumn(Number(event.key) - 1);
   else if (event.key === "u") undo();
   else if (event.key === "n") newGame();

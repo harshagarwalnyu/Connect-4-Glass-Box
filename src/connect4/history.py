@@ -27,11 +27,15 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import threading
 import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import Field, TypeAdapter
 
 _log = logging.getLogger(__name__)
 
@@ -47,11 +51,11 @@ class GameRecord:
     id: str
     moves: list[int]
     # 0 draw, otherwise the player number (1 or 2) that made four in a row.
-    winner: int
-    bot_player: int
-    skill: int
-    started: float
-    ended: float
+    winner: Annotated[int, Field(ge=0, le=2)]
+    bot_player: Annotated[int, Field(ge=1, le=2)]
+    skill: Annotated[int, Field(ge=0, le=6)]
+    started: Annotated[float, Field(allow_inf_nan=False)]
+    ended: Annotated[float, Field(allow_inf_nan=False)]
     # Denormalised on purpose: the client renders this string directly, and
     # deriving it in three places (API, history list, tests) invites the three
     # of them to disagree.
@@ -73,7 +77,12 @@ class GameRecord:
         on a field this version has never heard of.
         """
         known = {f for f in cls.__dataclass_fields__}
-        return cls(**{k: v for k, v in raw.items() if k in known})
+        # Checked here because a wrong type would otherwise surface much later,
+        # as a 500 on the whole history list rather than one skipped line.
+        return _RECORD.validate_python({k: v for k, v in raw.items() if k in known})
+
+
+_RECORD = TypeAdapter(GameRecord)
 
 
 def describe_outcome(winner: int, bot_player: int) -> str:
@@ -93,6 +102,9 @@ class GameHistory:
         # `deque(maxlen=)` does the bounding for us; appendleft keeps the list
         # newest-first so the common read needs no sorting.
         self._games: deque[GameRecord] = deque(maxlen=limit)
+        # FastAPI runs handlers in a threadpool, and a deque raises when one
+        # thread iterates while another appends. Reentrant: record() calls get().
+        self._lock = threading.RLock()
         if path is not None:
             self._load()
 
@@ -103,20 +115,23 @@ class GameHistory:
 
     def recent(self, limit: int | None = None) -> list[GameRecord]:
         """Newest first."""
-        games = list(self._games)
+        with self._lock:
+            games = list(self._games)
         return games if limit is None else games[:limit]
 
     def get(self, game_id: str) -> GameRecord | None:
-        return next((g for g in self._games if g.id == game_id), None)
+        with self._lock:
+            return next((g for g in self._games if g.id == game_id), None)
 
     def summary(self) -> dict[str, Any]:
         """Aggregate the score line, because "am I winning overall" is the
         question a player actually asks of a history list."""
-        wins = sum(1 for g in self._games if g.winner and g.winner != g.bot_player)
-        losses = sum(1 for g in self._games if g.winner and g.winner == g.bot_player)
-        draws = sum(1 for g in self._games if not g.winner)
+        games = self.recent()
+        wins = sum(1 for g in games if g.winner and g.winner != g.bot_player)
+        losses = sum(1 for g in games if g.winner and g.winner == g.bot_player)
+        draws = sum(1 for g in games if not g.winner)
         return {
-            "games": len(self._games),
+            "games": len(games),
             "human_wins": wins,
             "bot_wins": losses,
             "draws": draws,
@@ -146,25 +161,26 @@ class GameHistory:
         what happened before: the archive would insist the bot had won a game
         the player went on to win.
         """
-        existing = self.get(game_id)
-        if existing is not None:
-            if existing.moves == list(moves):
-                return existing
-            self._forget(game_id)
+        with self._lock:
+            existing = self.get(game_id)
+            if existing is not None:
+                if existing.moves == list(moves):
+                    return existing
+                self._forget(game_id)
 
-        record = GameRecord(
-            id=game_id,
-            moves=list(moves),
-            winner=winner,
-            bot_player=bot_player,
-            skill=skill,
-            started=started,
-            ended=time.time(),
-            outcome=describe_outcome(winner, bot_player),
-        )
-        self._games.appendleft(record)
-        self._append_to_disk(record)
-        return record
+            record = GameRecord(
+                id=game_id,
+                moves=list(moves),
+                winner=winner,
+                bot_player=bot_player,
+                skill=skill,
+                started=started,
+                ended=time.time(),
+                outcome=describe_outcome(winner, bot_player),
+            )
+            self._games.appendleft(record)
+            self._append_to_disk(record)
+            return record
 
     def _forget(self, game_id: str) -> None:
         """Drop a game from memory only.
@@ -183,9 +199,10 @@ class GameHistory:
     def clear(self) -> None:
         """Forget everything, on disk too. The user asked; do it completely
         rather than leaving a file that reappears on the next restart."""
-        self._games.clear()
-        if self.path is not None and self.path.exists():
-            self.path.unlink()
+        with self._lock:
+            self._games.clear()
+            if self.path is not None and self.path.exists():
+                self.path.unlink()
 
     # ------------------------------------------------------------------ disk
 
@@ -199,8 +216,14 @@ class GameHistory:
         # unwritable file.
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as handle:
-                handle.write(record.to_json() + "\n")
+            with self.path.open("ab+") as handle:
+                # A crash can leave half a line with no newline. Appending
+                # straight to it would lose this game as well as that one.
+                if handle.tell():
+                    handle.seek(-1, os.SEEK_END)
+                    if handle.read(1) != b"\n":
+                        handle.write(b"\n")
+                handle.write(record.to_json().encode() + b"\n")
         except OSError as error:
             # Swallowed, but not silently: a full disk that quietly stops
             # archiving looks identical to a working archive until the day
@@ -215,7 +238,7 @@ class GameHistory:
         if self.path is None or not self.path.exists():
             return
         try:
-            lines = self.path.read_text(encoding="utf-8").splitlines()
+            lines = self.path.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError as error:
             # An unreadable archive must not stop the server from starting, but
             # "no games yet" and "your games are there and I cannot see them"
@@ -240,9 +263,9 @@ class GameHistory:
                 continue
             try:
                 record = GameRecord.from_dict(json.loads(line))
-            except (json.JSONDecodeError, TypeError, ValueError):
-                # A half-written final line from a crash. Skipping it is the
-                # whole reason this format was chosen.
+            except (AttributeError, TypeError, ValueError):
+                # A half-written final line from a crash, or JSON that is not a
+                # game. Skipping it is the whole reason this format was chosen.
                 continue
             if record.id in seen:
                 continue

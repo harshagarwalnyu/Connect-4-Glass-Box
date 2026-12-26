@@ -395,7 +395,7 @@ def elo(report: Report, skills, prior: float = 1.0, rounds: int = 500) -> dict[i
 
     The catch is that an undefeated level has no finite maximum: nothing in the
     data bounds it from above. Level 6 in a small run is exactly that. So every
-    pair is credited with ``prior`` virtual draws against each other, which
+    pair is credited with ``2 * prior`` virtual draws against each other, which
     bounds every rating and shrinks the extremes toward the field. It is a
     thumb on the scale, and it is deliberate: an honest 700 with a stated prior
     beats an infinity.
@@ -472,6 +472,8 @@ def main() -> int:
     parser.add_argument("--json", type=Path, default=None, help="write the raw outcomes here")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
+    if args.json:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
 
     book = make_openings(args.openings, args.opening_plies, args.seed)
     report = Report(
