@@ -40,12 +40,11 @@ from connect4.api import (
     _analyse,
     _analysis_payload,
     _history_path,
-    _pick,
     app,
     get_game,
 )
 from connect4.bitboard import HEIGHT, WIDTH, Position
-from connect4.engine import Analysis, Engine, MoveEvaluation, SearchStats
+from connect4.engine import Analysis, Engine, MoveEvaluation, SearchStats, pick_move
 from connect4.history import GameHistory
 
 
@@ -1040,7 +1039,7 @@ def test_an_unsafe_easy_move_is_replaced_by_a_near_one_not_the_best_one(client):
     ranked = [_evaluation(column, 1.0 - column * 0.1) for column in range(WIDTH)]
     ranked[5] = _evaluation(5, -1.0, exact=True, mate_in=2)
 
-    picked = _pick(Analysis(best_move=0, evaluations=ranked), skill=0)
+    picked = pick_move(Analysis(best_move=0, evaluations=ranked), skill=0)
     assert picked == 6
     assert picked != ranked[0].column, "safety promoted easy mode to perfect play"
 
@@ -1051,7 +1050,7 @@ def test_a_won_position_is_still_won_at_the_easiest_setting():
         _evaluation(2, 1.0, exact=True, mate_in=1),
         _evaluation(3, 0.0),
     ]
-    assert _pick(Analysis(best_move=2, evaluations=ranked), skill=0) == 2
+    assert pick_move(Analysis(best_move=2, evaluations=ranked), skill=0) == 2
 
 
 # --------------------------------------------------------------------------
@@ -1200,14 +1199,14 @@ def test_a_rematch_of_a_corrupt_archive_line_is_refused_not_crashed(client):
 
 
 def test_a_pick_with_nothing_scored_still_names_a_column():
-    """``_pick`` mirrors ``Engine.choose_move`` and has to mirror its fallback.
+    """``pick_move`` still names a move when the search scored nothing.
 
     An analysis that scored nothing still carries a legal move, and answering -1
     here is what the caller turns into "no legal move" for a board that has six.
     """
     starved = Analysis(best_move=4, evaluations=[], stats=SearchStats())
     for skill in range(6):
-        assert _pick(starved, skill) == 4
+        assert pick_move(starved, skill) == 4
 
 
 def test_reading_a_game_waits_for_a_move_or_undo_in_progress(client):

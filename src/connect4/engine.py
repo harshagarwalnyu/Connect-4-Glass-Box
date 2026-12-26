@@ -139,6 +139,43 @@ class Analysis:
     stats: SearchStats = field(default_factory=SearchStats)
 
 
+def pick_move(analysis: Analysis, skill: int) -> int:
+    """Pick a move at a given strength, 0 (weakest) to 5 (full strength).
+
+    Weakening is done by playing the *n-th best* move according to the same
+    honest evaluation, never by injecting randomness. A bot that plays
+    well and then randomly throws a piece away feels broken; a bot that
+    consistently picks the third-best move feels like a weaker opponent.
+
+    One hard floor regardless of skill: it always takes an immediate win
+    and always blocks an immediate loss. Missing a four-in-a-row that is
+    sitting on the board reads as a bug, not as "easy mode".
+    """
+    if not analysis.evaluations:
+        # Scored nothing, but ``analyse`` still names a legal move for
+        # exactly this case. Returning -1 would break that promise one
+        # line after it is made and leave the fallback as dead code, and
+        # the caller turns -1 into a 409 on a board that has legal moves.
+        return analysis.best_move
+
+    ranked = analysis.evaluations
+    top = ranked[0]
+
+    # Hard floor 1: an immediate win on the board is always taken.
+    if skill >= 5 or (top.exact and top.score > 0 and (top.mate_in or 99) <= 1):
+        return top.column
+
+    # Hard floor 2: never allow the opponent a four-in-a-row next ply while
+    # a move that prevents it exists. `mate_in <= 2` is exactly "I move,
+    # they win" -- the blunder a human instantly notices.
+    safe = [e for e in ranked if not (e.exact and e.score < 0 and (e.mate_in or 99) <= 2)]
+    pool = safe or ranked
+
+    slack = 5 - skill  # skill 4 -> 2nd best, skill 0 -> 6th best
+    index = min(slack, len(pool) - 1)
+    return pool[index].column
+
+
 class SearchAborted(Exception):
     """Raised internally when the time budget runs out mid-search."""
 
@@ -285,41 +322,8 @@ class Engine:
         self._deadline = 0.0
 
     def choose_move(self, pos: Position, skill: int = 5) -> int:
-        """Pick a move at a given strength, 0 (weakest) to 5 (full strength).
-
-        Weakening is done by playing the *n-th best* move according to the same
-        honest evaluation, never by injecting randomness. A bot that plays
-        well and then randomly throws a piece away feels broken; a bot that
-        consistently picks the third-best move feels like a weaker opponent.
-
-        One hard floor regardless of skill: it always takes an immediate win
-        and always blocks an immediate loss. Missing a four-in-a-row that is
-        sitting on the board reads as a bug, not as "easy mode".
-        """
-        analysis = self.analyse(pos)
-        if not analysis.evaluations:
-            # Scored nothing, but ``analyse`` still names a legal move for
-            # exactly this case. Returning -1 would break that promise one
-            # line after it is made and leave the fallback as dead code, and
-            # the caller turns -1 into a 409 on a board that has legal moves.
-            return analysis.best_move
-
-        ranked = analysis.evaluations
-        top = ranked[0]
-
-        # Hard floor 1: an immediate win on the board is always taken.
-        if skill >= 5 or (top.exact and top.score > 0 and (top.mate_in or 99) <= 1):
-            return top.column
-
-        # Hard floor 2: never allow the opponent a four-in-a-row next ply while
-        # a move that prevents it exists. `mate_in <= 2` is exactly "I move,
-        # they win" -- the blunder a human instantly notices.
-        safe = [e for e in ranked if not (e.exact and e.score < 0 and (e.mate_in or 99) <= 2)]
-        pool = safe or ranked
-
-        slack = 5 - skill  # skill 4 -> 2nd best, skill 0 -> 6th best
-        index = min(slack, len(pool) - 1)
-        return pool[index].column
+        """Search ``pos`` and play it at ``skill``. See :func:`pick_move`."""
+        return pick_move(self.analyse(pos), skill)
 
     # ----------------------------------------------------------------- internal
 
