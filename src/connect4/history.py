@@ -34,6 +34,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from pydantic import TypeAdapter
+
 _log = logging.getLogger(__name__)
 
 # Newest-first, bounded. A demo does not need the 5000th game back, and an
@@ -74,7 +76,12 @@ class GameRecord:
         on a field this version has never heard of.
         """
         known = {f for f in cls.__dataclass_fields__}
-        return cls(**{k: v for k, v in raw.items() if k in known})
+        # Checked here because a wrong type would otherwise surface much later,
+        # as a 500 on the whole history list rather than one skipped line.
+        return _RECORD.validate_python({k: v for k, v in raw.items() if k in known})
+
+
+_RECORD = TypeAdapter(GameRecord)
 
 
 def describe_outcome(winner: int, bot_player: int) -> str:
@@ -250,8 +257,8 @@ class GameHistory:
             try:
                 record = GameRecord.from_dict(json.loads(line))
             except (AttributeError, TypeError, ValueError):
-                # A half-written final line from a crash, or JSON that is not an
-                # object. Skipping it is the whole reason this format was chosen.
+                # A half-written final line from a crash, or JSON that is not a
+                # game. Skipping it is the whole reason this format was chosen.
                 continue
             if record.id in seen:
                 continue

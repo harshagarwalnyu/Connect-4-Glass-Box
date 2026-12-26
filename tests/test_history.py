@@ -283,6 +283,18 @@ def test_a_line_that_is_not_a_record_does_not_stop_the_server(tmp_path, line):
     assert [game.id for game in GameHistory(path).recent()] == ["good"]
 
 
+@pytest.mark.parametrize(
+    "change",
+    [{"ended": None}, {"moves": None}, {"moves": "abc"}, {"id": ["x"]}, {"skill": "hard"}],
+)
+def test_a_record_with_a_wrong_value_type_is_skipped(tmp_path, change):
+    path = tmp_path / "history.jsonl"
+    record = add(GameHistory(path), "good")
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps({**json.loads(record.to_json()), "id": "bad", **change}) + "\n")
+    assert [game.id for game in GameHistory(path).recent()] == ["good"]
+
+
 def test_requests_on_several_threads_can_share_the_history():
     history = GameHistory(None)
 
