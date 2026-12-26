@@ -199,3 +199,10 @@ def test_a_new_run_does_not_replace_an_existing_champion(tmp_path):
     champion.write_bytes(b"weeks of training")
     assert train_az.main(["--out", str(tmp_path), "--iterations", "0"]) == 2
     assert champion.read_bytes() == b"weeks of training"
+
+
+def test_pretraining_does_not_replace_an_existing_champion(tmp_path):
+    champion = tmp_path / "champion.pt"
+    champion.write_bytes(b"weeks of training")
+    assert az_pretrain.main(["--out", str(champion)]) == 2
+    assert champion.read_bytes() == b"weeks of training"
