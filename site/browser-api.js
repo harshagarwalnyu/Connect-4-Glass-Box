@@ -20,7 +20,7 @@
   };
   worker.onerror = fail;
   worker.onmessage = ({ data }) => {
-    if (data.stage) note.textContent = `${data.stage} The first visit takes a few seconds.`;
+    if (data.stage) note.textContent = `${data.stage} This can take up to 20 seconds.`;
     else if (data.failed) fail();
     else if (data.ready) {
       note.textContent = "Live demo: the project's own Python code is running in your browser, with no "
