@@ -360,7 +360,7 @@ scripts/validate.py  the experiments above
 scripts/az_pretrain.py  warm-starts the value head on solver-exact labels
 scripts/train_az.py     the self-play loop: play, learn, gate, promote
 scripts/az_arena.py     grades a checkpoint against fixed opponents
-tests/          546 tests (492 without the optional `az` extra)
+tests/          548 tests (494 without the optional `az` extra)
 .github/        the workflow that runs both suites on pull requests and `main`
 ```
 
@@ -527,7 +527,7 @@ entirely. Accuracy alone would have hidden that completely.
 ```bash
 uv sync --extra dev --extra az             # drop --extra az to skip torch
 uv run ruff check .                        # lint
-uv run python -m pytest                    # 546 tests (492 without --extra az)
+uv run python -m pytest                    # 548 tests (494 without --extra az)
 node --test web/tests/app.test.js          # 43 front-end tests, no npm install
 uv run python -m scripts.train             # downloads the data, trains, prints baselines
 uv run python -m scripts.validate          # the three experiments above
