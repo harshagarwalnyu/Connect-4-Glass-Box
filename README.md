@@ -3,6 +3,9 @@
 [![tests](https://github.com/harshagarwalnyu/Connect-4-Glass-Box/actions/workflows/tests.yml/badge.svg)](https://github.com/harshagarwalnyu/Connect-4-Glass-Box/actions/workflows/tests.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+**[Play it now](https://harshagarwalnyu.github.io/Connect-4-Glass-Box/)** — the same Python engine, running
+inside your browser.
+
 A Connect 4 bot you can play in the browser, built on the
 [UCI `connect-4` opening database](https://archive.ics.uci.edu/dataset/26/connect+4)
 (67,557 legal 8-ply positions, each labelled with its perfect-play outcome by John
@@ -350,12 +353,14 @@ src/connect4/
                 (the only torch code in the project, and an optional extra)
 web/            vanilla HTML/CSS/JS; the DOM is a pure function of one state object
 web/tests/      43 front-end tests; no dependencies, no build step
+site/           the hosted demo: runs the FastAPI app in the browser with Pyodide
+scripts/build_site.py   builds that demo into _site/
 scripts/train.py     trains the evaluator, against two baselines
 scripts/validate.py  the experiments above
 scripts/az_pretrain.py  warm-starts the value head on solver-exact labels
 scripts/train_az.py     the self-play loop: play, learn, gate, promote
 scripts/az_arena.py     grades a checkpoint against fixed opponents
-tests/          544 tests (490 without the optional `az` extra)
+tests/          546 tests (492 without the optional `az` extra)
 .github/        the workflow that runs both suites on pull requests and `main`
 ```
 
@@ -522,7 +527,7 @@ entirely. Accuracy alone would have hidden that completely.
 ```bash
 uv sync --extra dev --extra az             # drop --extra az to skip torch
 uv run ruff check .                        # lint
-uv run python -m pytest                    # 544 tests (490 without --extra az)
+uv run python -m pytest                    # 546 tests (492 without --extra az)
 node --test web/tests/app.test.js          # 43 front-end tests, no npm install
 uv run python -m scripts.train             # downloads the data, trains, prints baselines
 uv run python -m scripts.validate          # the three experiments above
