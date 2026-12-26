@@ -99,7 +99,7 @@ async function playColumn(column) {
   if (!state.game || state.busy) return;
   if (state.game.status !== "playing") return;
   // The bot is only still to move here when its last request failed.
-  if (state.game.turn !== humanPlayer()) return botMove();
+  if (state.game.turn !== humanPlayer()) return resume();
   if (!state.game.legal_moves.includes(column)) return;
 
   const played = await withBusy(async () => {
@@ -113,6 +113,19 @@ async function playColumn(column) {
 
   if (state.game.status === "playing") await botMove();
   else await loadHistory();
+}
+
+/**
+ * Pick the game up again after a failed bot move. The server may have played
+ * the move and only its answer got lost, so ask where the game stands first.
+ */
+async function resume() {
+  const known = await withBusy(async () => {
+    absorb(await api(`/api/games/${state.game.id}`));
+  });
+  if (!known) return;
+  if (state.game.status !== "playing") await loadHistory();
+  else if (state.game.turn !== humanPlayer()) await botMove();
 }
 
 /** The assist toggle's button: play whatever the search says is best for me. */
@@ -165,6 +178,7 @@ async function clearHistory() {
     render();
     return;
   }
+  state.history = { summary: null, games: [] };
   await loadHistory();
 }
 

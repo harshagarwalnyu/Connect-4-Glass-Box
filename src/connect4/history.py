@@ -33,9 +33,9 @@ import time
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import TypeAdapter
+from pydantic import Field, TypeAdapter
 
 _log = logging.getLogger(__name__)
 
@@ -51,11 +51,11 @@ class GameRecord:
     id: str
     moves: list[int]
     # 0 draw, otherwise the player number (1 or 2) that made four in a row.
-    winner: int
-    bot_player: int
-    skill: int
-    started: float
-    ended: float
+    winner: Annotated[int, Field(ge=0, le=2)]
+    bot_player: Annotated[int, Field(ge=1, le=2)]
+    skill: Annotated[int, Field(ge=0, le=6)]
+    started: Annotated[float, Field(allow_inf_nan=False)]
+    ended: Annotated[float, Field(allow_inf_nan=False)]
     # Denormalised on purpose: the client renders this string directly, and
     # deriving it in three places (API, history list, tests) invites the three
     # of them to disagree.

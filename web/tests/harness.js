@@ -371,6 +371,9 @@ class FakeServer {
       return this.history;
     }
 
+    const known = this.games.get(route.replace("/api/games/", ""));
+    if (known && method === "GET") return this.respond(known);
+
     const match = /^\/api\/games\/([^/]+)\/(moves|bot-move|undo)$/.exec(route);
     if (match && method === "POST") {
       const game = this.games.get(match[1]);

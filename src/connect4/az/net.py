@@ -159,7 +159,7 @@ class PolicyValueNet(nn.Module):
         path.parent.mkdir(parents=True, exist_ok=True)
         # Written beside the target and swapped in, so stopping a run in the
         # middle of a save cannot leave a broken champion behind.
-        partial = path.with_name(path.name + ".partial")
+        partial = path.with_name(f"{path.name}.{os.getpid()}.partial")
         torch.save({"config": asdict(self.config), "state": self.state_dict()}, partial)
         os.replace(partial, path)
 

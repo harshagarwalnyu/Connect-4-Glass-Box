@@ -285,7 +285,8 @@ def test_a_line_that_is_not_a_record_does_not_stop_the_server(tmp_path, line):
 
 @pytest.mark.parametrize(
     "change",
-    [{"ended": None}, {"moves": None}, {"moves": "abc"}, {"id": ["x"]}, {"skill": "hard"}],
+    [{"ended": None}, {"moves": None}, {"moves": "abc"}, {"id": ["x"]}, {"skill": "hard"},
+     {"winner": 3}, {"bot_player": 0}, {"ended": "NaN"}],
 )
 def test_a_record_with_a_wrong_value_type_is_skipped(tmp_path, change):
     path = tmp_path / "history.jsonl"

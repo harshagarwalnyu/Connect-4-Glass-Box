@@ -565,3 +565,34 @@ test("a failed refresh keeps the record already on screen", async () => {
   await loaded.app.loadHistory();
   assert.match(loaded.el.record.textContent, /1 games/);
 });
+
+test("a bot move whose answer got lost is not asked for twice", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  const real = server.fetch.bind(server);
+  server.fetch = async (url, options) => {
+    const reply = await real(url, options);
+    if (url.endsWith("/bot-move")) throw new TypeError("Failed to fetch");
+    return reply;
+  };
+  await play(loaded, 3);
+  server.fetch = real;
+
+  await play(loaded, 0);
+  assert.equal(server.requests.filter((r) => r.url.endsWith("/bot-move")).length, 1);
+  assert.equal(loaded.state.game.moves.length, 2);
+  assert.match(loaded.el.status.textContent, /^Your move/);
+});
+
+test("a cleared record stays cleared when the refresh fails", async () => {
+  const server = new FakeServer();
+  server.history = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  const loaded = await loadApp({ server });
+  const real = server.fetch.bind(server);
+  server.fetch = async (url, options) => {
+    if (options?.method !== "DELETE") throw new TypeError("Failed to fetch");
+    return real(url, options);
+  };
+  await loaded.app.clearHistory();
+  assert.match(loaded.el.record.textContent, /No games finished yet/);
+});
