@@ -36,7 +36,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from connect4.bitboard import WIDTH, Position
-from connect4.engine import MAX_PLIES, Analysis, Engine, MoveEvaluation, heuristic_evaluator
+from connect4.engine import MAX_PLIES, Analysis, Engine, heuristic_evaluator, pick_move
 from connect4.history import GameHistory, GameRecord
 from connect4.model import MLP, NeuralEvaluator
 
@@ -861,7 +861,7 @@ def bot_move(game_id: str, request: BotMoveRequest) -> JsonDict:
         # *client's* own move already paid for is reused here rather than
         # repeated, which is most of a turn's cost.
         analysis = _analyse(pos, game.skill)
-        column = _pick(analysis, game.skill)
+        column = pick_move(analysis, game.skill)
         if column < 0:
             raise HTTPException(status_code=409, detail="no legal move")
 
@@ -871,50 +871,6 @@ def bot_move(game_id: str, request: BotMoveRequest) -> JsonDict:
         game.moves.append(column)
 
         return _respond(game, played=column, played_analysis=played_analysis)
-
-
-def _pick(analysis: Analysis, skill: int) -> int:
-    """Difficulty as *n-th best true move*, mirroring ``Engine.choose_move``.
-
-    Duplicated here rather than calling ``choose_move`` because that method
-    searches again from scratch; this one reuses the analysis already paid for.
-    The two hard floors are kept identical, since they are what stop easy mode
-    from looking broken.
-    """
-    ranked = analysis.evaluations
-    if not ranked:
-        # Scored nothing, but ``analyse`` still names a legal move for
-        # exactly this case. Returning -1 would break that promise one
-        # line after it is made and leave the fallback as dead code, and
-        # the caller turns -1 into a 409 on a board that has legal moves.
-        return analysis.best_move
-
-    top = ranked[0]
-    # Floor 1: an immediate win on the board is always taken.
-    if skill >= 5 or (top.exact and top.score > 0 and (top.mate_in or 99) <= 1):
-        return top.column
-
-    index = min(5 - skill, len(ranked) - 1)
-    candidate = ranked[index]
-
-    def losing(move: MoveEvaluation) -> bool:
-        return bool(move.exact and move.score < 0 and (move.mate_in or 99) <= 2)
-
-    # Floor 2: never walk into a loss the bot can see when something safe
-    # exists -- weaker play, not suicidal play.
-    #
-    # Searching *outward* from the candidate, not from the top of the list.
-    # Scanning from index 0 finds the strongest safe move, which means the
-    # easiest setting starts playing perfectly at exactly the moment the
-    # position gets sharp -- the opposite of what the dial promises. Walking
-    # out from where difficulty put us keeps the replacement as close to that
-    # strength as safety allows.
-    if losing(candidate):
-        for offset in range(1, len(ranked)):
-            for probe in (index + offset, index - offset):
-                if 0 <= probe < len(ranked) and not losing(ranked[probe]):
-                    return ranked[probe].column
-    return candidate.column
 
 
 @app.post("/api/games/{game_id}/undo")
