@@ -615,3 +615,31 @@ test("a slow, older history answer does not bring back a cleared record", async 
   await slow;
   assert.match(loaded.el.record.textContent, /No games finished yet/);
 });
+
+test("a history answer still counts when a newer request failed", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  let answerSlowLoad;
+  server.fetch = () => new Promise((resolve) => (answerSlowLoad = resolve));
+  const slow = loaded.app.loadHistory();
+  server.fetch = async () => {
+    throw new TypeError("Failed to fetch");
+  };
+  await loaded.app.loadHistory();
+  const history = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  answerSlowLoad({ ok: true, status: 200, json: async () => history });
+  await slow;
+  assert.match(loaded.el.record.textContent, /1 games/);
+});
+
+test("clearing the record shows at once, before the refresh answers", async () => {
+  const server = new FakeServer();
+  server.history = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  const loaded = await loadApp({ server });
+  const real = server.fetch.bind(server);
+  server.fetch = (url, options) =>
+    options?.method === "DELETE" ? real(url, options) : new Promise(() => {});
+  loaded.app.clearHistory();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.match(loaded.el.record.textContent, /No games finished yet/);
+});
