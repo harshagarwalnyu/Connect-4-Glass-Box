@@ -480,3 +480,60 @@ test("a failure with no readable body still names the status", async () => {
   assert.equal(loaded.state.message, "HTTP 503");
   assert.equal(loaded.el.status.className, "status", "a plain failure is not a thinking state");
 });
+
+/* ---------------------------------------------------------- keyboard input */
+
+/** Hold every reply from `path` until the returned function is called. */
+function holdReplies(server, path) {
+  const real = server.fetch.bind(server);
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  server.fetch = async (url, options) => {
+    const reply = await real(url, options);
+    if (url.endsWith(path)) await gate;
+    return reply;
+  };
+  return release;
+}
+
+test("a new game cannot start while the bot is thinking", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  const release = holdReplies(server, "/bot-move");
+  const started = () => server.requests.filter((r) => r.url === "/api/games").length;
+  const before = started();
+
+  const move = loaded.app.playColumn(3);
+  await loaded.settle();
+  // The button is disabled here, but the `n` key calls the same function. The
+  // bot's late reply would then replace the new game with the old one.
+  const fresh = loaded.app.newGame();
+  await loaded.settle();
+  release();
+  await Promise.all([move, fresh]);
+
+  assert.equal(started(), before, "a second game started under a running request");
+  assert.equal(loaded.state.game.moves.length, 2);
+});
+
+test("clearing the history survives a server that refuses", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  server.fail = { path: "/api/history", status: 503, detail: "Try again." };
+  await loaded.app.clearHistory();
+  assert.equal(loaded.el.status.textContent, "Try again.");
+});
+
+test("browser shortcuts are not mistaken for game keys", async () => {
+  const loaded = await loadApp();
+  await play(loaded, 3);
+  const undos = () => loaded.server.requests.filter((r) => r.url.endsWith("/undo")).length;
+
+  await loaded.document.dispatch("keydown", { key: "u", ctrlKey: true });
+  await loaded.settle();
+  assert.equal(undos(), 0, "Ctrl+U took back a move");
+
+  await loaded.document.dispatch("keydown", { key: "u" });
+  await loaded.settle();
+  assert.equal(undos(), 1, "the plain key stopped working");
+});

@@ -79,6 +79,9 @@ const post = (path, body) =>
 /* ------------------------------------------------------------------- flow */
 
 async function newGame() {
+  // The `n` key gets here even while the button is disabled. A bot reply still
+  // on its way would put the old game back over the new one.
+  if (state.busy) return;
   const botFirst = el.botFirst.checked;
   const started = await withBusy(async () => {
     const data = await post("/api/games", {
@@ -150,7 +153,13 @@ async function loadHistory() {
 }
 
 async function clearHistory() {
-  await api("/api/history", { method: "DELETE" });
+  try {
+    await api("/api/history", { method: "DELETE" });
+  } catch (error) {
+    state.message = String(error.message ?? error);
+    render();
+    return;
+  }
   await loadHistory();
 }
 
@@ -685,6 +694,8 @@ el.tabs.addEventListener("click", (event) => {
 // without one.
 document.addEventListener("keydown", (event) => {
   if (event.target.matches("input, button")) return;
+  // Ctrl+U is "view source", not "undo".
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key >= "1" && event.key <= "7") playColumn(Number(event.key) - 1);
   else if (event.key === "u") undo();
   else if (event.key === "n") newGame();

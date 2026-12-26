@@ -523,7 +523,7 @@ entirely. Accuracy alone would have hidden that completely.
 uv sync --extra dev --extra az             # drop --extra az to skip torch
 uv run ruff check .                        # lint
 uv run python -m pytest                    # 526 tests (478 without --extra az)
-node --test web/tests/app.test.js          # 32 front-end tests, no npm install
+node --test web/tests/app.test.js          # 35 front-end tests, no npm install
 uv run python -m scripts.train             # downloads the data, trains, prints baselines
 uv run python -m scripts.validate          # the three experiments above
 uv run python -m connect4.api              # play
