@@ -30,12 +30,12 @@ killed the obvious approach, and what replaced it.
 |---|---|---|
 | board | bitboards (plain Python ints) | A 6x7 list-of-lists needs dozens of comparisons per node to check a win; the bitboard needs 4 shift-and-mask ops. That is the difference between thousands and hundreds of thousands of nodes per second. |
 | search | negamax + alpha-beta, transposition table, iterative deepening | Hand-written, no game library. |
-| ML | **NumPy only** — no PyTorch, TensorFlow or scikit-learn | The deliverable was being able to defend every line. Forward pass, backprop, Adam with bias correction, He init, early stopping — all hand-written and gradient-checked. |
+| ML | **NumPy only** for the shipped network; scikit-learn is used only for the baseline, PyTorch only for the optional AlphaZero experiment | The deliverable was being able to defend every line. Forward pass, backprop, Adam with bias correction, He init, early stopping — all hand-written and gradient-checked. |
 | data | **UCI `connect-4` opening database**, 67,557 rows | Downloaded automatically on first run from the UCI archive. Not the 376k-row Kaggle file of a similar name — see section 2. |
 | API | FastAPI + Pydantic | Handlers are sync; validation lives in the request models, so a bad column is a 422 and never an IndexError deeper down. |
 | UI | **vanilla HTML/CSS/JS** — no React, no build step, no CDN | The DOM is a pure function of one state object. The whole install is one command. |
 | storage | append-only JSONL | Not SQLite — see section 6. |
-| tests | pytest, 531 tests, including differential tests and gradient checks | |
+| tests | pytest, 539 tests, including differential tests and gradient checks | |
 | tooling | `uv` | `uv sync`, then `uv run python -m connect4.api`. |
 
 **If they ask "did you use AI?"** — answer straight: yes, as a pair programmer
@@ -226,7 +226,7 @@ attributable to the *evaluator* rather than to one engine getting more nodes for
 its money. Say that out loud; it is the control that makes the comparison mean
 anything.
 
-**A. Verdict agreement at ply 8** — 300 held-out positions, graded against the
+**A. Verdict agreement at ply 8** — 300 positions, graded against the
 solver:
 
 | predictor | 3-class | decisive (draws excluded) |
@@ -234,6 +234,11 @@ solver:
 | network alone, **no search** | **0.840** | **0.923** |
 | search + hand-written heuristic | 0.670 | 0.734 |
 | search + network | 0.710 | 0.782 |
+
+**Say this before anyone asks:** the 300 positions came from the whole dataset,
+so about 70% were training data for the network. On the 10,133 positions it never
+saw it scores **0.851**, and **0.911** on decisive ones. The heuristic was never
+trained, so its row stands.
 
 **B. Head to head** — 14 games, alternating colours, forced distinct openings:
 
@@ -246,7 +251,7 @@ solver:
 **Then say what they mean together, because A and B look contradictory:**
 
 - The network is **excellent on the distribution it was trained on** — it beats
-  the hand-written heuristic badly there, **0.923 vs 0.734** decisive.
+  the hand-written heuristic badly there, **0.911** on unseen positions **vs 0.734**, decisive.
 - It is **unreliable off that distribution**. A depth-7 search from a ply-8 board
   asks the network about **ply-15 leaves** — boards it has never seen — and it
   answers with enormous confidence anyway. Confidently wrong at the leaves is
@@ -273,7 +278,7 @@ stopping with best-weight restore.
 | logistic regression, same features | 0.7619 | 0.007 |
 | **from-scratch MLP** | **0.8507** | **0.282** |
 
-**Say explicitly: draw recall is the number that matters.** Draws are 9.6% of the
+**Say explicitly: draw recall is the number that matters.** Draws are 9.5% of the
 data, and the linear control essentially *never* predicts one — it buys its 76%
 by ignoring the class entirely. Accuracy alone would have hidden that completely.
 That is why both controls are in the table: a majority-class baseline and a
@@ -291,7 +296,7 @@ never stray into the proven-score range and outrank a real proof.
 Have it running before you start: `uv run python -m connect4.api`.
 
 1. **Play one move.** Point at the **eval bar** beside the board — from the
-   mover's point of view, `#n` for a proven mate, `=` for a proven draw, a number
+   human's point of view, `#n` for a proven mate, `=` for a proven draw, a number
    otherwise.
 2. **The engine lines list.** One row per legal column, sorted best first. Click
    a row to play it. Note that **only the top line shows a principal variation** —
@@ -315,10 +320,10 @@ Have it running before you start: `uv run python -m connect4.api`.
    into a mate in two — because a bot that plays well and then randomly throws a
    piece away reads as a **bug**, not as easy mode.
 9. **Solver mode (difficulty 6).** A separate mode, not another notch, because
-   what changes is the **budget**, not the move choice: six times the clock, and
-   a **transposition table that persists between moves**. The second part matters
-   more — consecutive searches in one game overlap enormously, so keeping the
-   table makes each move a continuation of the last rather than a fresh start.
+   what changes is the **budget**, not the move choice: twelve times the clock,
+   and a **transposition table that persists between moves**. Neither is enough
+   alone: in the ablation the clock recovers 2.5 of the 5.5 point gap, the table
+   on its own scores worse, and the two together recover all of it.
    Entries are keyed by *position*, not by search, so the reuse is sound.
    - **The honest caveat lands well:** it does **not** claim a solve from the
      empty board. Connect 4 is solved — the first player wins by move 41 — but
@@ -367,8 +372,8 @@ Go **bottom-up**. Each layer only makes sense once the one below it exists.
 
 - `heuristic_evaluator` — deliberately simple, **because its job is to be the
   baseline the neural evaluator gets measured against**. Two cheap signals:
-  threat count, and centre control (a stone in column 3 belongs to 13 possible
-  fours, one in column 0 belongs to 3). Clamped to +/-0.95.
+  threat count, and centre control (a stone in the middle of column 3 belongs to 13
+  possible fours, one in a bottom corner to 3). Clamped to +/-0.95.
 - `WIN_SCORE = 10_000` — terminal scores sit far above anything an evaluator can
   return, so **a proof always outranks a promising-looking position**. The board
   holds 42 stones, so subtracting the ply count to prefer faster wins can never
@@ -416,7 +421,7 @@ Go **bottom-up**. Each layer only makes sense once the one below it exists.
 - `forward` returns activations **and** pre-activations, because backprop needs
   both — that is why it is not a one-liner.
 - `backward` and `apply_adam` are written out: Adam **with bias correction**, and
-  weight decay handled as decoupled rather than folded into the gradient.
+  weight decay added to the gradient (L2), on the weights and not the biases.
 - **The claim to make, and it is checkable:** `tests/test_model.py`
   **gradient-checks every layer against central differences in float64**, with
   and without weight decay. That is the only honest proof a hand-written backward
@@ -532,8 +537,8 @@ line of the forward pass, backprop and Adam is mine and gradient-checked. On a
 21k-parameter MLP over 67k rows, a framework buys convenience and nothing else.
 
 **"Why doesn't the neural net play, if it is more accurate?"**
-It *is* more accurate — at ply 8, the only depth it has ever seen (0.923 vs
-0.734 decisive). But a depth-7 search asks it about ply-15 leaves, and it is
+It *is* more accurate — at ply 8, the only depth it has ever seen (0.911 on unseen
+positions vs 0.734, decisive). But a depth-7 search asks it about ply-15 leaves, and it is
 confidently wrong there. Alpha-beta propagates leaf error, so a confidently wrong
 evaluator is worse than a roughly right one. Head to head, the hand-written
 heuristic beat it 8–4. I kept the measurement rather than the assumption.
@@ -556,7 +561,7 @@ the full comparison, and the cost of that choice.
 
 **"How do you know the labels are right?"**
 They are Tromp's solver output, and independently my own search agrees with them
-on held-out positions at the rate reported in table A — which is also how I
+at the rate reported in table A — which is also how I
 measure the bot.
 
 **"What would you do next?"**
