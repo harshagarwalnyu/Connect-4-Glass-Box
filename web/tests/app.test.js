@@ -537,3 +537,31 @@ test("browser shortcuts are not mistaken for game keys", async () => {
   await loaded.settle();
   assert.equal(undos(), 1, "the plain key stopped working");
 });
+
+test("a failed bot move can be asked for again from the board", async () => {
+  const server = new FakeServer();
+  const loaded = await loadApp({ server });
+  server.fail = { path: `/api/games/${loaded.state.game.id}/bot-move`, status: 503, detail: "Busy." };
+  await play(loaded, 3);
+  assert.equal(loaded.state.game.moves.length, 1);
+  assert.equal(loaded.el.status.textContent, "Busy. Click the board to ask the bot again.");
+
+  await play(loaded, 0);
+  assert.equal(loaded.state.game.moves.length, 2, "the click did not wake the bot");
+});
+
+test("a first game that cannot start says why", async () => {
+  const server = new FakeServer();
+  server.fail = { path: "/api/games", status: 503, detail: "Try again." };
+  const loaded = await loadApp({ server });
+  assert.equal(loaded.el.status.textContent, "Try again.");
+});
+
+test("a failed refresh keeps the record already on screen", async () => {
+  const server = new FakeServer();
+  server.history = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  const loaded = await loadApp({ server });
+  server.fail = { path: "/api/history", status: 503 };
+  await loaded.app.loadHistory();
+  assert.match(loaded.el.record.textContent, /1 games/);
+});

@@ -98,7 +98,8 @@ async function newGame() {
 async function playColumn(column) {
   if (!state.game || state.busy) return;
   if (state.game.status !== "playing") return;
-  if (state.game.turn !== humanPlayer()) return;
+  // The bot is only still to move here when its last request failed.
+  if (state.game.turn !== humanPlayer()) return botMove();
   if (!state.game.legal_moves.includes(column)) return;
 
   const played = await withBusy(async () => {
@@ -126,12 +127,16 @@ async function botMove() {
   state.message = solverMode() ? "Solving…" : "Thinking…";
   render();
 
-  await withBusy(async () => {
+  const moved = await withBusy(async () => {
     const data = await post(`/api/games/${state.game.id}/bot-move`, {
       skill: Number(el.skill.value),
     });
     absorb(data);
   });
+  if (!moved) {
+    state.message += " Click the board to ask the bot again.";
+    renderStatus();
+  }
   if (state.game.status !== "playing") await loadHistory();
 }
 
@@ -146,8 +151,8 @@ async function loadHistory() {
   try {
     state.history = await api("/api/history?limit=25");
   } catch {
-    // History is a nicety. Failing to load it must not break the game.
-    state.history = { summary: null, games: [] };
+    // History is a nicety. Failing to load it must not break the game, and
+    // what is already on screen is truer than claiming there are no games.
   }
   renderHistory();
 }
@@ -238,7 +243,11 @@ function recommendedColumn() {
 /* ----------------------------------------------------------------- drawing */
 
 function render() {
-  if (!state.game) return;
+  if (!state.game) {
+    // The first game never started. Say why instead of "Loading…" for ever.
+    if (state.message) el.status.textContent = state.message;
+    return;
+  }
   renderStatus();
   renderEvalBar();
   renderBoard();
