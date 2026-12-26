@@ -126,6 +126,8 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--json", type=Path, default=None)
     args = parser.parse_args()
+    if args.json:
+        args.json.parent.mkdir(parents=True, exist_ok=True)
 
     board = positions(args.positions, args.seed, args.max_ply)
     print(f"{len(board)} positions, plies 0-{args.max_ply}, depth {args.depth}\n", flush=True)

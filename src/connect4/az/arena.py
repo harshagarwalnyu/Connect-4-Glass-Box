@@ -188,6 +188,18 @@ def play_games(
     return record
 
 
+def match_games(text: str) -> int:
+    """Parse a match length on the command line, before any game is played.
+
+    Both seats play every opening once, so the length is even, and there are
+    only 49 playable two-move openings.
+    """
+    games = int(text)
+    if games % 2 or not 2 <= games <= 98:
+        raise ValueError(f"expected an even number from 2 to 98, got {games}")
+    return games
+
+
 def match(
     challenger: Player,
     champion: Player,

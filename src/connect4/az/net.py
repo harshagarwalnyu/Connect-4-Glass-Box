@@ -22,6 +22,7 @@ its place against the games it costs.
 
 from __future__ import annotations
 
+import os
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
@@ -156,7 +157,11 @@ class PolicyValueNet(nn.Module):
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        torch.save({"config": asdict(self.config), "state": self.state_dict()}, path)
+        # Written beside the target and swapped in, so stopping a run in the
+        # middle of a save cannot leave a broken champion behind.
+        partial = path.with_name(path.name + ".partial")
+        torch.save({"config": asdict(self.config), "state": self.state_dict()}, partial)
+        os.replace(partial, path)
 
     @classmethod
     def load(cls, path: Path, map_location: str = "cpu") -> PolicyValueNet:

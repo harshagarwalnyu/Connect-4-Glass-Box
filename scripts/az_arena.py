@@ -47,7 +47,7 @@ from pathlib import Path, PurePath
 
 import numpy as np
 
-from connect4.az.arena import EnginePlayer, RandomPlayer, match
+from connect4.az.arena import EnginePlayer, RandomPlayer, match, match_games
 from connect4.az.net import Evaluator, PolicyValueNet, configure_threads, uniform_evaluator
 from connect4.az.player import AZPlayer
 from connect4.engine import MAX_PLIES, Engine, heuristic_evaluator
@@ -62,7 +62,7 @@ SOLVER_MULTIPLE = 12.0
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("checkpoints", type=Path, nargs="+")
-    parser.add_argument("--games", type=int, default=20, help="games per opponent, colours split")
+    parser.add_argument("--games", type=match_games, default=20, help="games per opponent, colours split")
     parser.add_argument("--simulations", type=int, default=200)
     parser.add_argument(
         "--engine-time",

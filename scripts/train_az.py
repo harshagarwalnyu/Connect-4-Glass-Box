@@ -43,7 +43,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from connect4.az.arena import EnginePlayer, RandomPlayer, match
+from connect4.az.arena import EnginePlayer, RandomPlayer, match, match_games
 from connect4.az.cache import CachedEvaluator
 from connect4.az.mcts import MCTSConfig
 from connect4.az.net import Evaluator, NetConfig, PolicyValueNet, configure_threads
@@ -75,7 +75,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--buffer", type=int, default=200_000, help="replay buffer capacity")
     parser.add_argument("--channels", type=int, default=NET_DEFAULTS.channels)
     parser.add_argument("--blocks", type=int, default=NET_DEFAULTS.blocks)
-    parser.add_argument("--arena-games", type=int, default=40)
+    parser.add_argument("--arena-games", type=match_games, default=40)
     parser.add_argument("--arena-simulations", type=int, default=64)
     parser.add_argument(
         "--gate",
@@ -131,6 +131,13 @@ def benchmark(player: AZPlayer, games: int, rng: np.random.Generator) -> dict[st
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if (args.out / CHAMPION).exists() and not args.resume:
+        print(
+            f"{args.out / CHAMPION} already exists and a new run would replace it. "
+            "Pass --resume to continue from it, or another --out.",
+            file=sys.stderr,
+        )
+        return 2
     configure_threads(args.threads)
     args.out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(args.seed)

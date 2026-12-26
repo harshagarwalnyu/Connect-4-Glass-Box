@@ -527,3 +527,14 @@ def test_a_missing_archive_is_downloaded_once(tmp_path: Path, monkeypatch):
     assert calls[0][0] == UCI_URL
     assert calls[0][1] == tmp_path / "connect4.zip"
     assert len(load_samples(plain)) == 1
+
+
+def test_validation_only_grades_rows_the_network_never_trained_on():
+    from scripts.validate import held_out_indices
+
+    labels = np.array([0] * 100 + [1] * 40 + [2] * 260)
+    rows = np.arange(len(labels)).reshape(-1, 1)
+    splits = stratified_split(rows, labels)
+    chosen = set(held_out_indices(labels).tolist())
+    assert chosen == set(splits["test"][0].ravel().tolist())
+    assert not chosen & set(splits["train"][0].ravel().tolist())
