@@ -79,21 +79,14 @@ attributable to the evaluator rather than to one engine getting more nodes for i
 money. (The network costs 1.54× the wall clock per search at equal depth; caching
 evaluations on the position key absorbs most of the cost.)
 
-**A. Verdict agreement at ply 8**, 300 positions, graded against the solver:
+**A. Verdict agreement at ply 8**, 300 positions the network never trained on, graded
+against the solver:
 
 | predictor | 3-class | decisive (draws excluded) |
 |---|---|---|
-| network alone, **no search** | **0.840** | **0.923** |
-| search + hand-written heuristic | 0.670 | 0.734 |
-| search + network | 0.710 | 0.782 |
-
-The heuristic was never trained, so its row is a fair reading. The two network
-rows are not: these 300 positions came from the whole dataset, and about 70% of
-it was the network's training data. On the 10,133 positions the network never
-saw, its accuracy is **0.851**, or **0.911** on decisive ones
-([`models/training_report.json`](models/training_report.json)), so the
-conclusion holds. `scripts/validate.py` now samples unseen positions only; the
-table has not been re-run yet.
+| network alone, **no search** | **0.857** | **0.931** |
+| search + hand-written heuristic | 0.680 | 0.732 |
+| search + network | 0.740 | 0.801 |
 
 **B. Head to head**, 14 games, alternating colours, forced distinct openings:
 
@@ -106,7 +99,7 @@ table has not been re-run yet.
 Read together, those three tables say something specific and slightly awkward:
 
 - The network is **excellent on the distribution it was trained on** and beats the
-  hand-written heuristic badly there (0.911 on unseen positions vs 0.734, decisive).
+  hand-written heuristic badly there (0.931 vs 0.732 decisive).
 - It is **unreliable off that distribution**. A depth-7 search from a ply-8 board
   asks the network about ply-15 leaves — boards it has never seen — and it answers
   with enormous confidence anyway. That is why it loses the head-to-head.
@@ -356,13 +349,13 @@ src/connect4/
   az/           AlphaZero: PUCT search, policy-value net, self-play, arena
                 (the only torch code in the project, and an optional extra)
 web/            vanilla HTML/CSS/JS; the DOM is a pure function of one state object
-web/tests/      38 front-end tests; no dependencies, no build step
+web/tests/      41 front-end tests; no dependencies, no build step
 scripts/train.py     trains the evaluator, against two baselines
 scripts/validate.py  the experiments above
 scripts/az_pretrain.py  warm-starts the value head on solver-exact labels
 scripts/train_az.py     the self-play loop: play, learn, gate, promote
 scripts/az_arena.py     grades a checkpoint against fixed opponents
-tests/          539 tests (486 without the optional `az` extra)
+tests/          543 tests (490 without the optional `az` extra)
 .github/        the workflow that runs both suites on every push
 ```
 
@@ -428,9 +421,9 @@ neither torch nor any of these files.
 
 ```bash
 uv sync --extra az
-uv run python -m scripts.az_pretrain                     # warm-start the value head
-uv run python -m scripts.train_az --out checkpoints/mine --iterations 20        # self-play
-uv run python -m scripts.az_arena checkpoints/az/champion.pt
+uv run python -m scripts.az_pretrain --out checkpoints/mine/champion.pt     # warm-start the value head
+uv run python -m scripts.train_az --out checkpoints/mine --resume           # self-play from there
+uv run python -m scripts.az_arena checkpoints/mine/champion.pt
 ```
 
 **Sized for the machine, not for the paper.** AlphaGo Zero used 20 residual
@@ -529,8 +522,8 @@ entirely. Accuracy alone would have hidden that completely.
 ```bash
 uv sync --extra dev --extra az             # drop --extra az to skip torch
 uv run ruff check .                        # lint
-uv run python -m pytest                    # 539 tests (486 without --extra az)
-node --test web/tests/app.test.js          # 38 front-end tests, no npm install
+uv run python -m pytest                    # 543 tests (490 without --extra az)
+node --test web/tests/app.test.js          # 41 front-end tests, no npm install
 uv run python -m scripts.train             # downloads the data, trains, prints baselines
 uv run python -m scripts.validate          # the three experiments above
 uv run python -m connect4.api              # play
@@ -538,7 +531,7 @@ uv run python -m connect4.api              # play
 
 The dataset is fetched from the UCI archive on first run; nothing needs a Kaggle account.
 
-CI runs those first four lines on every push and pull request, plus mypy
+CI runs those first four lines on every pull request and every push to `main`, plus mypy
 ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) — the python suite on
 3.14, the front-end suite on node 20 and 24. There is no step in CI that you cannot
 run yourself.

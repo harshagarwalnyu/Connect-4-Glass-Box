@@ -323,7 +323,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # the network engine loses 4-8 head to head (scripts/validate.py), because
     # it was trained exclusively on 8-stone positions and a depth-7 search asks
     # it about 15-stone ones. It is excellent on the distribution it was shown
-    # -- 0.911 decisive accuracy on unseen ply-8 boards, 0.734 for the heuristic --
+    # -- 0.931 decisive accuracy at ply 8, against 0.732 for the heuristic --
     # and unreliable off it.
     #
     # So the network keeps the job it is actually good at: it publishes an

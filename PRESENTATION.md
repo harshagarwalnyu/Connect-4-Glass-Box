@@ -35,7 +35,7 @@ killed the obvious approach, and what replaced it.
 | API | FastAPI + Pydantic | Handlers are sync; validation lives in the request models, so a bad column is a 422 and never an IndexError deeper down. |
 | UI | **vanilla HTML/CSS/JS** — no React, no build step, no CDN | The DOM is a pure function of one state object. The whole install is one command. |
 | storage | append-only JSONL | Not SQLite — see section 6. |
-| tests | pytest, 539 tests, including differential tests and gradient checks | |
+| tests | pytest, 543 tests, including differential tests and gradient checks | |
 | tooling | `uv` | `uv sync`, then `uv run python -m connect4.api`. |
 
 **If they ask "did you use AI?"** — answer straight: yes, as a pair programmer
@@ -226,19 +226,14 @@ attributable to the *evaluator* rather than to one engine getting more nodes for
 its money. Say that out loud; it is the control that makes the comparison mean
 anything.
 
-**A. Verdict agreement at ply 8** — 300 positions, graded against the
-solver:
+**A. Verdict agreement at ply 8** — 300 positions the network never trained on,
+graded against the solver:
 
 | predictor | 3-class | decisive (draws excluded) |
 |---|---|---|
-| network alone, **no search** | **0.840** | **0.923** |
-| search + hand-written heuristic | 0.670 | 0.734 |
-| search + network | 0.710 | 0.782 |
-
-**Say this before anyone asks:** the 300 positions came from the whole dataset,
-so about 70% were training data for the network. On the 10,133 positions it never
-saw it scores **0.851**, and **0.911** on decisive ones. The heuristic was never
-trained, so its row stands.
+| network alone, **no search** | **0.857** | **0.931** |
+| search + hand-written heuristic | 0.680 | 0.732 |
+| search + network | 0.740 | 0.801 |
 
 **B. Head to head** — 14 games, alternating colours, forced distinct openings:
 
@@ -251,7 +246,7 @@ trained, so its row stands.
 **Then say what they mean together, because A and B look contradictory:**
 
 - The network is **excellent on the distribution it was trained on** — it beats
-  the hand-written heuristic badly there, **0.911** on unseen positions **vs 0.734**, decisive.
+  the hand-written heuristic badly there, **0.931 vs 0.732** decisive.
 - It is **unreliable off that distribution**. A depth-7 search from a ply-8 board
   asks the network about **ply-15 leaves** — boards it has never seen — and it
   answers with enormous confidence anyway. Confidently wrong at the leaves is
@@ -537,8 +532,8 @@ line of the forward pass, backprop and Adam is mine and gradient-checked. On a
 21k-parameter MLP over 67k rows, a framework buys convenience and nothing else.
 
 **"Why doesn't the neural net play, if it is more accurate?"**
-It *is* more accurate — at ply 8, the only depth it has ever seen (0.911 on unseen
-positions vs 0.734, decisive). But a depth-7 search asks it about ply-15 leaves, and it is
+It *is* more accurate — at ply 8, the only depth it has ever seen (0.931 vs
+0.732 decisive). But a depth-7 search asks it about ply-15 leaves, and it is
 confidently wrong there. Alpha-beta propagates leaf error, so a confidently wrong
 evaluator is worse than a roughly right one. Head to head, the hand-written
 heuristic beat it 8–4. I kept the measurement rather than the assumption.
