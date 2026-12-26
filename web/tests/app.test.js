@@ -596,3 +596,22 @@ test("a cleared record stays cleared when the refresh fails", async () => {
   await loaded.app.clearHistory();
   assert.match(loaded.el.record.textContent, /No games finished yet/);
 });
+
+test("a slow, older history answer does not bring back a cleared record", async () => {
+  const server = new FakeServer();
+  const full = { summary: { games: 1, human_wins: 1, bot_wins: 0, draws: 0 }, games: [] };
+  server.history = full;
+  const loaded = await loadApp({ server });
+  const real = server.fetch.bind(server);
+  let answerSlowLoad;
+  server.fetch = () => new Promise((resolve) => (answerSlowLoad = resolve));
+  const slow = loaded.app.loadHistory();
+  server.fetch = async (url, options) => {
+    if (options?.method !== "DELETE") throw new TypeError("Failed to fetch");
+    return real(url, options);
+  };
+  await loaded.app.clearHistory();
+  answerSlowLoad({ ok: true, status: 200, json: async () => full });
+  await slow;
+  assert.match(loaded.el.record.textContent, /No games finished yet/);
+});

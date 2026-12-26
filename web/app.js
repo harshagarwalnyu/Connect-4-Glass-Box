@@ -160,9 +160,14 @@ async function undo() {
   });
 }
 
+let latestHistoryLoad = 0;
+
 async function loadHistory() {
+  const load = ++latestHistoryLoad;
   try {
-    state.history = await api("/api/history?limit=25");
+    const history = await api("/api/history?limit=25");
+    // An older answer can arrive last and bring back a record just cleared.
+    if (load === latestHistoryLoad) state.history = history;
   } catch {
     // History is a nicety. Failing to load it must not break the game, and
     // what is already on screen is truer than claiming there are no games.
