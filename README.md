@@ -76,7 +76,7 @@ means solver-labelled positions sampled across *many* depths.
 
 `scripts/validate.py` runs both engines at **fixed depth**, so any difference is
 attributable to the evaluator rather than to one engine getting more nodes for its
-money. (The network costs 1.54× the wall clock per search at equal depth; caching
+money. (The network costs 1.48× the wall clock per search at equal depth; caching
 evaluations on the position key absorbs most of the cost.)
 
 **A. Verdict agreement at ply 8**, 300 positions the network never trained on, graded
@@ -349,14 +349,14 @@ src/connect4/
   az/           AlphaZero: PUCT search, policy-value net, self-play, arena
                 (the only torch code in the project, and an optional extra)
 web/            vanilla HTML/CSS/JS; the DOM is a pure function of one state object
-web/tests/      41 front-end tests; no dependencies, no build step
+web/tests/      43 front-end tests; no dependencies, no build step
 scripts/train.py     trains the evaluator, against two baselines
 scripts/validate.py  the experiments above
 scripts/az_pretrain.py  warm-starts the value head on solver-exact labels
 scripts/train_az.py     the self-play loop: play, learn, gate, promote
 scripts/az_arena.py     grades a checkpoint against fixed opponents
-tests/          543 tests (490 without the optional `az` extra)
-.github/        the workflow that runs both suites on every push
+tests/          544 tests (490 without the optional `az` extra)
+.github/        the workflow that runs both suites on pull requests and `main`
 ```
 
 ### Configuration
@@ -522,8 +522,8 @@ entirely. Accuracy alone would have hidden that completely.
 ```bash
 uv sync --extra dev --extra az             # drop --extra az to skip torch
 uv run ruff check .                        # lint
-uv run python -m pytest                    # 543 tests (490 without --extra az)
-node --test web/tests/app.test.js          # 41 front-end tests, no npm install
+uv run python -m pytest                    # 544 tests (490 without --extra az)
+node --test web/tests/app.test.js          # 43 front-end tests, no npm install
 uv run python -m scripts.train             # downloads the data, trains, prints baselines
 uv run python -m scripts.validate          # the three experiments above
 uv run python -m connect4.api              # play

@@ -11,46 +11,46 @@
     "measurements": [
       {
         "evaluator": "heuristic",
-        "nodes": 4382,
-        "ms": 61.06010000803508,
+        "nodes": 7559,
+        "ms": 71.57890000235057,
         "depth": 7
       },
       {
         "evaluator": "network",
-        "nodes": 3823,
-        "ms": 94.25460000056773,
+        "nodes": 6894,
+        "ms": 106.1282000009669,
         "depth": 7
       }
     ],
-    "network_slowdown": 1.5436365153048308
+    "network_slowdown": 1.4826743634993242
   },
   "verdict_agreement": [
     {
       "name": "network alone (no search)",
-      "three_class_accuracy": 0.84,
-      "decisive_accuracy": 0.922509225092251,
+      "three_class_accuracy": 0.8566666666666667,
+      "decisive_accuracy": 0.9311594202898551,
       "n": 300,
-      "n_decisive": 271,
-      "seconds": 0.0064325999992433935,
-      "predicted_draw_rate": 0.023333333333333334
+      "n_decisive": 276,
+      "seconds": 0.007129899997380562,
+      "predicted_draw_rate": 0.0033333333333333335
     },
     {
       "name": "search + hand-written heuristic (the shipped bot)",
-      "three_class_accuracy": 0.67,
-      "decisive_accuracy": 0.7343173431734318,
+      "three_class_accuracy": 0.68,
+      "decisive_accuracy": 0.7318840579710145,
       "n": 300,
-      "n_decisive": 271,
-      "seconds": 32.8320195999986,
-      "predicted_draw_rate": 0.06666666666666667
+      "n_decisive": 276,
+      "seconds": 37.50473259999853,
+      "predicted_draw_rate": 0.08333333333333333
     },
     {
       "name": "search + network",
-      "three_class_accuracy": 0.71,
-      "decisive_accuracy": 0.7822878228782287,
+      "three_class_accuracy": 0.74,
+      "decisive_accuracy": 0.8007246376811594,
       "n": 300,
-      "n_decisive": 271,
-      "seconds": 88.4095229000086,
-      "predicted_draw_rate": 0.013333333333333334
+      "n_decisive": 276,
+      "seconds": 48.9088849999971,
+      "predicted_draw_rate": 0.02
     }
   ],
   "head_to_head": {
@@ -60,7 +60,7 @@
     "wins_b": 8,
     "draws": 2,
     "games": 14,
-    "seconds": 43.89984009999898
+    "seconds": 25.42945150000014
   },
   "search_vs_greedy": {
     "a": "search+network",
@@ -69,6 +69,6 @@
     "wins_b": 0,
     "draws": 1,
     "games": 14,
-    "seconds": 19.72178740000527
+    "seconds": 22.272172100005264
   }
 }

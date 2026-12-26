@@ -35,7 +35,7 @@ killed the obvious approach, and what replaced it.
 | API | FastAPI + Pydantic | Handlers are sync; validation lives in the request models, so a bad column is a 422 and never an IndexError deeper down. |
 | UI | **vanilla HTML/CSS/JS** — no React, no build step, no CDN | The DOM is a pure function of one state object. The whole install is one command. |
 | storage | append-only JSONL | Not SQLite — see section 6. |
-| tests | pytest, 543 tests, including differential tests and gradient checks | |
+| tests | pytest, 544 tests, including differential tests and gradient checks | |
 | tooling | `uv` | `uv sync`, then `uv run python -m connect4.api`. |
 
 **If they ask "did you use AI?"** — answer straight: yes, as a pair programmer
@@ -424,7 +424,7 @@ Go **bottom-up**. Each layer only makes sense once the one below it exists.
   the training code.
 - `NeuralEvaluator` memoises on the position key, because the search revisits
   transpositions constantly and a forward pass costs far more than a dict lookup.
-  The network costs **1.54x** the wall clock per search at equal depth; the cache
+  The network costs **1.48x** the wall clock per search at equal depth; the cache
   absorbs most of it.
 
 ### `src/connect4/api.py` — "a game is its move list"
