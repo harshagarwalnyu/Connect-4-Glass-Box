@@ -399,11 +399,10 @@ def test_load_can_be_told_not_to_validate(tmp_path: Path):
 
 
 def _uci_archive(directory: Path, body: str) -> Path:
-    """A stand-in for the UCI zip: one ``.Z`` member, LZW-ish, gzip-readable.
+    """A stand-in for the UCI zip, with gzip in place of the real LZW member.
 
-    The real file is Unix `compress` output. `gzip.open` reads it on the
-    platforms we care about, which is the path under test here; the `unlzw3`
-    fallback is platform-dependent and marked no-cover in the source.
+    Both formats are accepted. The real one is covered by
+    ``test_the_real_compress_format_is_unpacked``.
     """
     archive = directory / "connect4.zip"
     with zipfile.ZipFile(archive, "w") as zf:
@@ -441,6 +440,18 @@ def test_a_present_archive_is_unpacked_without_downloading(tmp_path: Path, monke
 
     samples = load_samples(ensure_raw_data(tmp_path))
     assert len(samples) == 2
+
+
+def test_the_real_compress_format_is_unpacked(tmp_path: Path):
+    """UCI ships Unix `compress` output, which gzip cannot read."""
+    row = f"{_legal_row(0)}\n"
+    # The simplest valid stream: the header, then one 9-bit code per character.
+    bits = sum(ord(char) << (9 * i) for i, char in enumerate(row))
+    stream = b"\x1f\x9d\x90" + bits.to_bytes((9 * len(row) + 7) // 8, "little")
+    with zipfile.ZipFile(tmp_path / "connect4.zip", "w") as zf:
+        zf.writestr("connect-4.data.Z", stream)
+
+    assert ensure_raw_data(tmp_path).read_text(encoding="ascii") == row
 
 
 def test_an_archive_without_the_expected_member_says_so(tmp_path: Path):
