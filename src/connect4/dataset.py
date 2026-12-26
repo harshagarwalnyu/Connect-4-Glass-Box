@@ -98,17 +98,19 @@ def ensure_raw_data(data_dir: Path) -> Path:
 
     archive = data_dir / "connect4.zip"
     if not archive.exists():
-        urllib.request.urlretrieve(UCI_URL, archive)
+        part = archive.with_suffix(".part")
+        urllib.request.urlretrieve(UCI_URL, part)
+        part.replace(archive)
 
     with zipfile.ZipFile(archive) as zf:
-        zf.extractall(data_dir)
+        if "connect-4.data.Z" not in zf.namelist():
+            raise FileNotFoundError(f"expected connect-4.data.Z inside {archive}")
+        raw = zf.read("connect-4.data.Z")
 
-    compressed = data_dir / "connect-4.data.Z"
-    if not compressed.exists():
-        raise FileNotFoundError(f"expected {compressed} inside {archive}")
-
-    raw = compressed.read_bytes()
-    plain.write_bytes(unlzw3.unlzw(raw) if raw.startswith(LZW_MAGIC) else gzip.decompress(raw))
+    # Renamed into place: a half-written file would be trusted on the next run.
+    part = plain.with_suffix(".part")
+    part.write_bytes(unlzw3.unlzw(raw) if raw.startswith(LZW_MAGIC) else gzip.decompress(raw))
+    part.replace(plain)
 
     return plain
 

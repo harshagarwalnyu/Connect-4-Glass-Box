@@ -523,7 +523,7 @@ def test_the_cache_is_keyed_by_seed(tmp_path: Path):
 
 def test_a_missing_archive_is_downloaded_once(tmp_path: Path, monkeypatch):
     """The download is stubbed, not skipped: the call has to happen, with the
-    published UCI url, and land at the path the unpacking step then reads."""
+    published UCI url, and the finished file has to be there for next time."""
     calls: list[tuple[str, Path]] = []
 
     def fake_retrieve(url, filename):
@@ -536,8 +536,33 @@ def test_a_missing_archive_is_downloaded_once(tmp_path: Path, monkeypatch):
     plain = ensure_raw_data(tmp_path)
     assert len(calls) == 1
     assert calls[0][0] == UCI_URL
-    assert calls[0][1] == tmp_path / "connect4.zip"
+    assert (tmp_path / "connect4.zip").exists()
     assert len(load_samples(plain)) == 1
+
+
+def test_an_interrupted_download_is_not_trusted_next_time(tmp_path: Path, monkeypatch):
+    def cut_off(url, filename):
+        Path(filename).write_bytes(b"PK half a zip")
+        raise OSError("connection lost")
+
+    monkeypatch.setattr(urllib.request, "urlretrieve", cut_off)
+    with pytest.raises(OSError, match="connection lost"):
+        ensure_raw_data(tmp_path)
+    assert not (tmp_path / "connect4.zip").exists()
+
+
+def test_an_interrupted_unpack_is_not_trusted_next_time(tmp_path: Path, monkeypatch):
+    _uci_archive(tmp_path, f"{_legal_row(0)}\n")
+    real_write = Path.write_bytes
+
+    def disk_full(self, data):
+        real_write(self, data[:10])
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_bytes", disk_full)
+    with pytest.raises(OSError, match="disk full"):
+        ensure_raw_data(tmp_path)
+    assert not (tmp_path / "connect-4.data").exists()
 
 
 def test_validation_only_grades_rows_the_network_never_trained_on():
