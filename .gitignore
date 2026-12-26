@@ -39,3 +39,6 @@ data/games.jsonl
 mutants/
 .mutmut-cache
 mutmut-stats.json
+
+# The static demo, built by scripts/build_site.py.
+_site/

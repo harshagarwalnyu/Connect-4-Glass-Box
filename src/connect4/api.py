@@ -525,7 +525,9 @@ class Warmer:
         self._idle.set()
         self._closed = False
         self._thread = threading.Thread(target=self._run, name="warmer", daemon=True)
-        self._thread.start()
+        # Switched off means no thread at all: a browser cannot start one.
+        if enabled:
+            self._thread.start()
 
     # -------------------------------------------------------------- control
 
@@ -574,7 +576,8 @@ class Warmer:
         self._closed = True
         self.suspend()
         self._work.set()
-        self._thread.join(timeout=2.0)
+        if self._thread.is_alive():
+            self._thread.join(timeout=2.0)
 
     # --------------------------------------------------------------- worker
 
