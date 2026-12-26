@@ -265,7 +265,7 @@ def main(argv: list[str] | None = None) -> int:
         f"best epoch {best_epoch} at val MSE {best_loss:.4f} "
         f"(baseline {baseline:.4f}), saved to {args.out}."
     )
-    print("Run scripts/train_az.py --resume to continue from it.")
+    print(f"To continue from it: python -m scripts.train_az --out {args.out.parent} --resume")
     return 0
 
 
