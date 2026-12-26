@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 from collections import deque
@@ -215,8 +216,14 @@ class GameHistory:
         # unwritable file.
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self.path.open("a", encoding="utf-8") as handle:
-                handle.write(record.to_json() + "\n")
+            with self.path.open("ab+") as handle:
+                # A crash can leave half a line with no newline. Appending
+                # straight to it would lose this game as well as that one.
+                if handle.tell():
+                    handle.seek(-1, os.SEEK_END)
+                    if handle.read(1) != b"\n":
+                        handle.write(b"\n")
+                handle.write(record.to_json().encode() + b"\n")
         except OSError as error:
             # Swallowed, but not silently: a full disk that quietly stops
             # archiving looks identical to a working archive until the day

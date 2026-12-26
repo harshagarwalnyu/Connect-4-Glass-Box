@@ -315,3 +315,12 @@ def test_requests_on_several_threads_can_share_the_history():
 
     ids = [game.id for game in history.recent()]
     assert len(ids) == len(set(ids))
+
+
+def test_a_half_written_line_does_not_take_the_next_game_with_it(tmp_path):
+    path = tmp_path / "history.jsonl"
+    add(GameHistory(path), "a")
+    with path.open("ab") as handle:
+        handle.write(b'{"id":"cut')
+    add(GameHistory(path), "c")
+    assert [game.id for game in GameHistory(path).recent()] == ["c", "a"]
