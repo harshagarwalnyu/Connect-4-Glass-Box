@@ -6,6 +6,8 @@
 **[Play it now](https://harshagarwalnyu.github.io/Connect-4-Glass-Box/)** — the same Python engine, running
 inside your browser.
 
+![Connect 4 analysis panel in the middle of a game: the board, the eval bar, and the engine lines with the network's opinion](docs/images/analysis-mid-game.png)
+
 A Connect 4 bot you can play in the browser, built on the
 [UCI `connect-4` opening database](https://archive.ics.uci.edu/dataset/26/connect+4)
 (67,557 legal 8-ply positions, each labelled with its perfect-play outcome by John
